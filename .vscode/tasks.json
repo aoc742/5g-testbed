@@ -1,0 +1,68 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "5G Stack: Up (5 containers)",
+      "type": "shell",
+      "command": "docker compose up -d",
+      "problemMatcher": []
+    },
+    {
+      "label": "5G Stack: Down",
+      "type": "shell",
+      "command": "docker compose down",
+      "problemMatcher": []
+    },
+    {
+      "label": "OCUDU: Incremental Build (ocucp, ocuup, odu)",
+      "type": "shell",
+      "command": "docker exec ocudu-cu-cp ocudu-dev build",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Duranta UE: Incremental Build (nr-uesoftmodem)",
+      "type": "shell",
+      "command": "docker exec duranta-ue duranta-dev build",
+      "group": "build",
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Run 1: OCUDU CU-CP",
+      "type": "shell",
+      "command": "docker exec -it ocudu-cu-cp ocudu-dev run",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Run 2: OCUDU CU-UP",
+      "type": "shell",
+      "command": "docker exec -it ocudu-cu-up ocudu-dev run",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Run 3: OCUDU DU (ZMQ)",
+      "type": "shell",
+      "command": "docker exec -it ocudu-du ocudu-dev run",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Run 4: Duranta UE (ZMQ)",
+      "type": "shell",
+      "command": "docker exec -it duranta-ue duranta-dev run",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Verify: UE End-to-End Ping (oaitun_ue1 -> UPF)",
+      "type": "shell",
+      "command": "docker exec duranta-ue bash -lc 'ip -4 addr show oaitun_ue1 && ping -I oaitun_ue1 -c 5 10.45.0.1'",
+      "problemMatcher": []
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+# Cloned upstream repositories
+src/
+
+# Runtime logs and packet captures
+logs/
+pcaps/
+
+# Local environment overrides
+.env

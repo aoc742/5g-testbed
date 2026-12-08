@@ -1,0 +1,179 @@
+name: ocudu-duranta-5g
+
+# 5-Container 5G SA Split Development Stack:
+#   1. open5gs     (10.53.1.2)                - 5G Core (AMF/SMF/UPF/NRF/AUSF/UDM/UDR/PCF/BSF/NSSF/SCP + MongoDB)
+#   2. ocudu-cu-cp (10.53.1.10)               - OCUDU CU Control Plane (ocucp): N2 (SCTP), E1AP (SCTP), F1AP (SCTP)
+#   3. ocudu-cu-up (10.53.1.11, 10.53.2.11)   - OCUDU CU User Plane (ocuup):    E1AP (SCTP), N3/NG-U (UDP), F1-U (UDP)
+#   4. ocudu-du    (10.53.1.12, 10.53.2.12)   - OCUDU Distributed Unit (odu):   F1AP (SCTP), F1-U (UDP), ZMQ RF (TCP)
+#   5. duranta-ue  (10.53.1.20)               - Duranta OAI 5G NR UE:           ZMQ RF (TCP), oaitun_ue1 (TUN)
+
+x-ocudu-common: &ocudu-common
+  build:
+    context: ./docker/ocudu
+    dockerfile: Dockerfile
+  image: ocudu-dev:ubuntu24.04
+  tty: true
+  stdin_open: true
+  cap_add:
+    - NET_ADMIN
+    - SYS_NICE
+    - SYS_PTRACE
+  security_opt:
+    - seccomp:unconfined
+  environment:
+    RUN_MODE: ${RUN_MODE:-dev}
+    BUILD_JOBS: ${BUILD_JOBS:-6}
+    CCACHE_DIR: /ccache
+  volumes:
+    - ./src/ocudu:/workspace/ocudu
+    - ./configs/ocudu:/configs:ro
+    - ./logs:/logs
+    - ./pcaps:/pcaps
+    - ocudu-build:/workspace/ocudu-build
+    - ocudu-ccache:/ccache
+
+services:
+  open5gs:
+    build:
+      context: ./docker/open5gs
+      dockerfile: Dockerfile
+    image: open5gs-dev:ubuntu24.04
+    container_name: open5gs
+    hostname: open5gs
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      - net.ipv4.ip_forward=1
+    environment:
+      UE_IMSI: ${UE_IMSI:-001010123456780}
+      UE_KEY: ${UE_KEY:-00112233445566778899aabbccddeeff}
+      UE_OPC: ${UE_OPC:-63bfa50ee6523365ff14c1f45f88737d}
+      UE_APN: ${UE_APN:-internet}
+    volumes:
+      - ./configs/open5gs/amf.yaml:/etc/open5gs/amf.yaml:ro
+      - ./configs/open5gs/smf.yaml:/etc/open5gs/smf.yaml:ro
+      - ./configs/open5gs/upf.yaml:/etc/open5gs/upf.yaml:ro
+      - ./logs:/logs
+      - open5gs-mongo:/var/lib/mongodb
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.2
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -x open5gs-amfd && pgrep -x open5gs-upfd"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  ocudu-cu-cp:
+    <<: *ocudu-common
+    container_name: ocudu-cu-cp
+    hostname: ocudu-cu-cp
+    depends_on:
+      open5gs:
+        condition: service_healthy
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: cu_cp
+      OCUDU_CONFIG: /configs/cu_cp.yml
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.10
+
+  ocudu-cu-up:
+    <<: *ocudu-common
+    container_name: ocudu-cu-up
+    hostname: ocudu-cu-up
+    depends_on:
+      - ocudu-cu-cp
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: cu_up
+      OCUDU_CONFIG: /configs/cu_up.yml
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.11
+      f1u_net:
+        ipv4_address: 10.53.2.11
+
+  ocudu-du:
+    <<: *ocudu-common
+    container_name: ocudu-du
+    hostname: ocudu-du
+    depends_on:
+      - ocudu-cu-cp
+      - ocudu-cu-up
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: du
+      OCUDU_CONFIG: /configs/du_zmq.yml
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.12
+      f1u_net:
+        ipv4_address: 10.53.2.12
+
+  duranta-ue:
+    build:
+      context: ./docker/duranta-ue
+      dockerfile: Dockerfile
+    image: duranta-ue-dev:ubuntu24.04
+    container_name: duranta-ue
+    hostname: duranta-ue
+    tty: true
+    stdin_open: true
+    depends_on:
+      - ocudu-du
+    cap_add:
+      - NET_ADMIN
+      - SYS_NICE
+      - SYS_PTRACE
+    security_opt:
+      - seccomp:unconfined
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      UE_CONFIG: /configs/ue_zmq.conf
+    volumes:
+      - ./src/openairinterface5g:/workspace/openairinterface5g
+      - ./configs/duranta:/configs:ro
+      - ./logs:/logs
+      - ./pcaps:/pcaps
+      - duranta-build:/workspace/duranta-build
+      - duranta-ccache:/ccache
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.20
+
+networks:
+  ran_net:
+    name: ocudu_ran_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.53.1.0/24
+          gateway: 10.53.1.1
+  f1u_net:
+    name: ocudu_f1u_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.53.2.0/24
+          gateway: 10.53.2.1
+
+volumes:
+  open5gs-mongo:
+  ocudu-build:
+  ocudu-ccache:
+  duranta-build:
+  duranta-ccache:
