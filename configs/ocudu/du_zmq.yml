@@ -22,8 +22,8 @@ ru_sdr:
   device_driver: zmq
   device_args: tx_port=tcp://10.53.1.12:4556,rx_port=tcp://10.53.1.20:4557,base_srate=23.04e6
   srate: 23.04
-  tx_gain: 75
-  rx_gain: 75
+  tx_gain: 0
+  rx_gain: 0
 
 # Band n78 TDD cell aligned with Duranta UE (ARFCN 632628 = 3489.42 MHz, 20 MHz / 51 PRBs)
 cell_cfg:
@@ -38,11 +38,12 @@ cell_cfg:
     common:
       ss0_index: 0
       coreset0_index: 6
-    dedicated:
-      ss2_type: common
-      dci_format_0_1_and_1_1: false
   prach:
     prach_config_index: 159
+  pdsch:
+    mcs_table: qam64
+  pusch:
+    mcs_table: qam64
   slicing:
     - sst: 1
 

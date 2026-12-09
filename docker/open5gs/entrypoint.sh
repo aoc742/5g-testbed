@@ -100,6 +100,14 @@ trap cleanup SIGTERM SIGINT
 
 mkdir -p /logs/open5gs
 
+# Align stock Open5GS NF configs (default PLMN 999/70) with workspace PLMN 001/01
+for cfg in nrf scp ausf udm udr pcf bsf nssf; do
+    if [[ -w "/etc/open5gs/${cfg}.yaml" ]]; then
+        sed -i -E 's/(mcc:[[:space:]]*)["'\'']?999["'\'']?/\1001/g; s/(mnc:[[:space:]]*)["'\'']?70["'\'']?/\101/g' \
+            "/etc/open5gs/${cfg}.yaml"
+    fi
+done
+
 for nf in "${NFS[@]}"; do
     cfg_name="${nf#open5gs-}"
     cfg_name="${cfg_name%d}"

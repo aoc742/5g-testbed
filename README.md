@@ -68,12 +68,23 @@ Run these commands inside your **WSL2 Ubuntu terminal** in `~/ocudu-duranta-5g-w
 ```bash
 make env             # Creates .env from .env.example (adjust BUILD_JOBS if desired)
 make clone           # Clones OCUDU (src/ocudu) and Duranta (src/openairinterface5g)
-make images          # Builds open5gs-dev, ocudu-dev, and duranta-ue-dev images
+make images          # Builds all 3 dev container images (open5gs-dev, ocudu-dev, duranta-ue-dev)
 make up              # Starts all 5 containers (Open5GS running, RAN/UE ready in dev mode)
 make check-sctp      # Confirms SCTP works inside Docker containers
 make build-ocudu     # Compiles ocucp, ocuup, odu ONCE into shared ocudu-build volume
 make build-duranta   # Compiles nr-uesoftmodem + liboai_zmqdevif.so into duranta-build volume
 ```
+
+#### Building Individual Container Images
+You only need to rebuild a Docker image when modifying files under `docker/<component>/` (source edits in `src/` only require `make build-ocudu` or `make build-duranta`). All 3 OCUDU containers share the single `ocudu-dev:ubuntu24.04` image:
+
+| Container(s) | Image | Dockerfile | Build Image | Recreate Without Restarting Others |
+| :--- | :--- | :--- | :--- | :--- |
+| **`open5gs`** | `open5gs-dev:ubuntu24.04` | `docker/open5gs/Dockerfile` | `docker compose build open5gs` | `docker compose up -d --no-deps open5gs` |
+| **`ocudu-cu-cp`**, **`ocudu-cu-up`**, **`ocudu-du`** | `ocudu-dev:ubuntu24.04` | `docker/ocudu/Dockerfile` | `docker compose build ocudu-cu-cp` | `docker compose up -d --no-deps ocudu-cu-cp ocudu-cu-up ocudu-du` |
+| **`duranta-ue`** | `duranta-ue-dev:ubuntu24.04` | `docker/duranta-ue/Dockerfile` | `docker compose build duranta-ue` | `docker compose up -d --no-deps duranta-ue` |
+
+*(Add `--no-cache` to `docker compose build` if you want a clean image rebuild from scratch, or run `make images` to rebuild all 3 images at once.)*
 
 ### 2. Launch the Split 5G Stack (4 Terminals, In Order)
 Open 4 terminals (or VS Code tasks via `Terminal → Run Task`):

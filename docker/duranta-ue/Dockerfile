@@ -6,11 +6,13 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     autoconf \
     automake \
+    bison \
     build-essential \
     ca-certificates \
     ccache \
     cmake \
     curl \
+    flex \
     gdb \
     git \
     iperf3 \
@@ -28,11 +30,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libsimde-dev \
     libssl-dev \
     libtool \
+    libyaml-cpp-dev \
     libyaml-dev \
     libzmq3-dev \
     lksctp-tools \
     nettle-dev \
     ninja-build \
+    patch \
     pkg-config \
     python3 \
     python3-pip \
@@ -43,6 +47,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     xxd \
     zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
+
+# Build and install OAI's required asn1c fork into /opt/asn1c (exact commit from build_helper)
+RUN git clone https://github.com/mouse07410/asn1c /tmp/asn1c \
+    && cd /tmp/asn1c \
+    && git checkout 940dd5fa9f3917913fd487b13dfddfacd0ded06e \
+    && autoreconf -iv \
+    && CFLAGS="-O2 -fno-strict-aliasing" ./configure --prefix=/opt/asn1c \
+    && make -j"$(nproc)" \
+    && make install \
+    && ldconfig \
+    && rm -rf /tmp/asn1c
 
 ENV PATH="/usr/lib/ccache:${PATH}"
 

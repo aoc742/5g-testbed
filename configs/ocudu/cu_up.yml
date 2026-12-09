@@ -5,10 +5,14 @@ gnb_id: 411
 gnb_id_bit_length: 22
 
 cu_up:
+  plmn_list:
+    - "00101"
+
   # E1 interface toward OCUDU CU-CP (ran_net)
   e1ap:
-    cu_cp_addr: 10.53.1.10
-    bind_addr: 10.53.1.11
+    gateways:
+      - addrs: 10.53.1.10
+        bind_addrs: 10.53.1.11
 
   # N3 / NG-U interface toward Open5GS UPF (ran_net)
   ngu:

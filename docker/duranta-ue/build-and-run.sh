@@ -13,21 +13,18 @@ do_build() {
         exit 1
     fi
 
-    # Keep the OAI build tree inside the persistent Docker volume while referencing bind-mounted sources
     mkdir -p "${BUILD_DIR}"
-    if [[ ! -L "${SRC_DIR}/cmake_targets/ran_build/build" ]]; then
-        mkdir -p "${SRC_DIR}/cmake_targets/ran_build"
-        rm -rf "${SRC_DIR}/cmake_targets/ran_build/build"
-        ln -s "${BUILD_DIR}" "${SRC_DIR}/cmake_targets/ran_build/build"
-    fi
 
     echo "[duranta-ue] Building nr-uesoftmodem and ZMQ device plugin (oai_zmqdevif) with ${JOBS} jobs..."
-    cd "${SRC_DIR}/cmake_targets"
-    # Use build_oai with --nrUE --ninja; pass -w NONE so it skips UHD/USRP and builds software/ZMQ drivers
-    export CMAKE_C_COMPILER_LAUNCHER=ccache
-    export CMAKE_CXX_COMPILER_LAUNCHER=ccache
-    ./build_oai --nrUE --ninja -w NONE --build-lib oai_zmqdevif -j "${JOBS}" || \
-    ./build_oai --nrUE --ninja -w NONE -j "${JOBS}"
+    cmake -S "${SRC_DIR}" -B "${BUILD_DIR}" \
+        -GNinja \
+        -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+        -DOAI_ZMQ=ON \
+        -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+        -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+    cmake --build "${BUILD_DIR}" \
+        --target nr-uesoftmodem oai_zmqdevif params_libconfig coding dfts params_yaml \
+        -j "${JOBS}"
 }
 
 do_run() {
@@ -40,7 +37,7 @@ do_run() {
     echo "[duranta-ue] Launching nr-uesoftmodem with ${UE_CONFIG}"
     cd "${BUILD_DIR}"
     exec env LD_LIBRARY_PATH="${BUILD_DIR}:${LD_LIBRARY_PATH:-}" \
-        "${bin}" -O "${UE_CONFIG}" --sa
+        "${bin}" -O "${UE_CONFIG}"
 }
 
 case "${1:-entrypoint}" in
