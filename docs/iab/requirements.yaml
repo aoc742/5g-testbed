@@ -1,0 +1,473 @@
+# 3GPP Rel-16 / Rel-17 / Rel-18 IAB & Mobile IAB Requirement Traceability Registry
+# Validated by: scripts/verify_traceability.py
+# Allowed statuses: PLANNED, IN_PROGRESS, IMPLEMENTED, VERIFIED
+schema_version: 1
+baseline_releases:
+  - Rel-16
+  - Rel-17
+  - Rel-18
+
+requirements:
+  # ============================================================================
+  # Phase 0: Foundations, Rel-18.8.0 ASN.1, Test Harness & ZMQ RF Broker
+  # ============================================================================
+  - id: REQ-IAB-ASN1-001
+    release: Rel-18
+    phase: 0
+    spec: TS 38.331
+    clauses: ["§6.2", "§6.3", "v18.8.0"]
+    title: Duranta UE Rel-18.8.0 NR RRC ASN.1 alignment with OCUDU
+    description: Upgrade Duranta NR RRC ASN.1 grammar to v18.8.0 matching OCUDU v18.8.0 bit-for-bit, exposing Rel-16/17/18 IAB and mIAB IEs.
+    components: [duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-SIM-001
+    release: Rel-16
+    phase: 0
+    spec: TS 38.401
+    clauses: ["§6.11"]
+    title: Multi-Node ZMQ Virtual RF Broker for dynamic topology & mobility testing
+    description: Support N DUs x M UEs/MTs with runtime-adjustable per-link attenuation and propagation delay so IAB-MTs dynamically discover, attach, chain, and migrate across arbitrary DUs.
+    components: [workspace]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  # ============================================================================
+  # Phase 1: Core BAP Sublayer (TS 38.340)
+  # ============================================================================
+  - id: REQ-IAB-BAP-001
+    release: Rel-16
+    phase: 1
+    spec: TS 38.340
+    clauses: ["§6.1", "§6.2.2"]
+    title: BAP Data PDU format and pack/unpack codec
+    description: Encode/decode 2-byte BAP Data PDU header (D/C=1, R=3b, Destination BAP Address=10b, Path ID=10b) byte-identically in OCUDU and Duranta with zero hot-path heap allocation.
+    components: [odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-BAP-002
+    release: Rel-16
+    phase: 1
+    spec: TS 38.340
+    clauses: ["§6.2.3", "§6.2.4", "§6.2.5", "§6.2.6", "§6.2.7"]
+    title: BAP Control PDU formats (Flow Control, Polling, BH RLF Ind/Recovery)
+    description: "Encode/decode all TS 38.340 BAP Control PDUs (D/C=0): Flow Control Feedback per BH-RLC channel, Flow Control Feedback per BAP Routing ID, Flow Control Polling, BH RLF Indication, and Rel-17 BH RLF Recovery Indication."
+    components: [odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-BAP-003
+    release: Rel-16
+    phase: 1
+    spec: TS 38.340
+    clauses: ["§5.2.1.1", "§5.2.1.2", "§5.2.2"]
+    title: Dynamic BAP Routing Table lookup, delivery vs forwarding, and local rerouting
+    description: Route BAP PDUs by (Destination BAP Address, Path ID) to next-hop BAP address; locally deliver when Dest == local BAP address; perform local fast rerouting to alternate Path ID on BH RLF or congestion.
+    components: [odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-BAP-004
+    release: Rel-16
+    phase: 1
+    spec: TS 38.340
+    clauses: ["§5.2.1.3", "§5.2.1.4"]
+    title: UL/DL Traffic-to-BH-RLC and Transit BH-RLC Channel Mapping
+    description: Classify IPv4/IPv6 destination IP, DSCP (6-bit), and IPv6 Flow Label (20-bit) to (BAP Routing ID, egress BH-RLC channel), with default UL routing fallback and transit ingress-to-egress BH-RLC mapping.
+    components: [odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-BAP-005
+    release: Rel-17
+    phase: 1
+    spec: TS 38.340
+    clauses: ["§5.2.1.2a"]
+    title: Rel-17 BAP Header Rewriting
+    description: Rewrite (Destination BAP Address, Path ID) in-flight according to CU-configured rewriting entries for inter-donor migration and multi-path routing.
+    components: [odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-BAP-006
+    release: Rel-16
+    phase: 1
+    spec: TS 38.340
+    clauses: ["§5.3", "§5.4"]
+    title: BAP Flow Control and BH RLF Detection/Indication/Recovery state machines
+    description: Generate and process Flow Control Feedback (buffer size & available buffer), respond to Flow Control Polling, and emit/propagate BH RLF Indication and BH RLF Recovery Indication.
+    components: [odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  # ============================================================================
+  # Phase 2: L2 Backhaul Transport (BH-RLC Channels, 2-Octet eLCIDs, IAB MAC CEs)
+  # ============================================================================
+  - id: REQ-IAB-MAC-001
+    release: Rel-16
+    phase: 2
+    spec: TS 38.321
+    clauses: ["§6.1.2", "§6.2.1"]
+    title: MAC 1-octet (LCID 34) and 2-octet (LCID 33) eLCID subheader mux/demux
+    description: Support 2-octet eLCIDs (320..65855) for BH-RLC channels (4-byte F=0 and 5-byte F=1 MAC subheaders) and 1-octet eLCIDs (224..319) for IAB MAC CEs in both OCUDU DU and Duranta UE MAC without regressing legacy LCIDs 0..32.
+    components: [odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-RLC-001
+    release: Rel-16
+    phase: 2
+    spec: TS 38.322
+    clauses: ["§4.2", "§5.2", "§5.3"]
+    title: 16-bit BH-RLC AM Channel bearers wired directly to BAP
+    description: Instantiate, modify, and release RLC AM entities keyed by 16-bit BH-RLC-ChannelID-r16 and eLCID, bypassing PDCP/SDAP and forwarding max-retx events and buffer occupancy directly to BAP/RRC.
+    components: [odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-MAC-002
+    release: Rel-16
+    phase: 2
+    spec: TS 38.321
+    clauses: ["§5.4.5a", "§6.1.3.26", "§6.1.3.1"]
+    title: Pre-emptive BSR MAC CE and Rel-17 Extended LCGs
+    description: Support Pre-emptive BSR MAC CE (UL 1-oct eLCID 313) triggered by child-link UL scheduling/BSR grants and Rel-17 256-LCG extension.
+    components: [odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-MAC-003
+    release: Rel-16
+    phase: 2
+    spec: TS 38.321
+    clauses: ["§5.27", "§6.1.3.25", "§6.1.3.28", "§6.1.3.29"]
+    title: IAB Timing Adjustment (T_delta) and Guard Symbols MAC CEs
+    description: Encode/decode and handle DL T_delta / Case-6 Timing Adjustment MAC CE (eLCID 254), UL Desired Guard Symbols MAC CE (eLCID 314), and DL Provided Guard Symbols MAC CE (eLCID 255).
+    components: [odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  # ============================================================================
+  # Phase 3: Control Plane Foundations (NGAP, RRC, F1AP, E1AP) & Stage-1 Attach
+  # ============================================================================
+  - id: REQ-IAB-NGAP-001
+    release: Rel-18
+    phase: 3
+    spec: TS 38.413
+    clauses: ["§8.2", "§8.3", "§8.7"]
+    title: NGAP IAB and Mobile-IAB indication & strict 5GC authorization
+    description: Signal IAB-Supported / Mobile-IAB-Supported in NGSetupRequest, forward IAB-Node-Indication / Mobile-IAB-Node-Indication in InitialUEMessage, and enforce IAB-Authorized / Mobile-IAB-Authorized (with opt-in default-false lab flag for unmodified Open5GS).
+    components: [ocucp]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-RRC-001
+    release: Rel-18
+    phase: 3
+    spec: TS 38.304
+    clauses: ["§5.2.3.2"]
+    title: SIB1 IAB & Mobile-IAB cell selection and barring enforcement
+    description: Broadcast iab-Support-r16 / mobileIAB-Support-r18 (and barring flags) in OCUDU SIB1; Duranta IAB-MT / mIAB-MT strictly filters out unsupported or barred cells during cell selection/reselection.
+    components: [odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-RRC-002
+    release: Rel-18
+    phase: 3
+    spec: TS 38.331
+    clauses: ["§5.3.3.4", "§5.3.5", "§5.7.11", "§6.2"]
+    title: RRC IAB/mIAB integration signaling, capabilities & IP allocation
+    description: Support RRCSetupComplete (iab-NodeIndication-r16 / mobileIAB-NodeIndication-r18), IAB/mIAB UECapabilityInformation, IABOtherInformation-r16 (IP Request/Report), and RRCReconfiguration v1610-v1800 (bap-Config-r16, iab-IP-AddressConfigurationList-r16, bh-RLC-ChannelToAddModList-r16).
+    components: [ocucp, odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-F1AP-001
+    release: Rel-18
+    phase: 3
+    spec: TS 38.473
+    clauses: ["§8.3", "§8.14", "§8.15", "§8.16", "§8.17"]
+    title: F1AP IAB and mIAB elementary procedures
+    description: Implement F1AP IAB TNL Address Allocation, BAP Mapping Configuration, IAB UP Configuration Update, BH-RLC channel setup/mod/release in UE Context procedures, and Rel-18 mIAB F1 Setup Trigger / Outcome Notification.
+    components: [ocucp, odu]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-E1AP-001
+    release: Rel-16
+    phase: 3
+    spec: TS 38.463
+    clauses: ["§8.2.9", "§8.2.10", "§9.3"]
+    title: E1AP IAB UP TNL Address Update and CU-UP DSCP/Flow-Label QoS marking
+    description: Implement E1AP IAB UP TNL Address Update (and PSK notification hook) between CU-CP and CU-UP, plus 6-bit DSCP and 20-bit IPv6 Flow Label marking on F1-U GTP-U sockets.
+    components: [ocucp, ocuup]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-NAS-001
+    release: Rel-16
+    phase: 3
+    spec: TS 23.501
+    clauses: ["§5.34"]
+    title: IAB-MT NAS registration and OAM vs F1 TNL IP separation
+    description: Register IAB-MT with 5GC while keeping optional OAM PDU session (oaitun_ue1) cleanly separated from BAP-allocated F1-C/F1-U/non-F1 TNL IP addresses (oaibap0).
+    components: [duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  # ============================================================================
+  # Phase 4: Dynamic CU-CP Topology Engine & Donor-DU IP<->BAP Adaptation
+  # ============================================================================
+  - id: REQ-IAB-ROUTE-001
+    release: Rel-16
+    phase: 4
+    spec: TS 38.401
+    clauses: ["§6.11", "§8.12"]
+    title: Dynamic CU-CP IAB Topology Graph & loop-free multi-path route calculator
+    description: Maintain live topology graph of Donor-DUs and IAB-nodes; dynamically allocate 10-bit BAP addresses and compute primary + disjoint backup loop-free BAP Routing IDs and BH-RLC mappings with zero static routes.
+    components: [ocucp]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-DDU-001
+    release: Rel-16
+    phase: 4
+    spec: TS 38.401
+    clauses: ["§6.11.2", "§8.12"]
+    title: Donor-DU TNL IP pool allocation and IP-to-BAP adaptation bridge
+    description: Allocate routable TNL IPv4/IPv6 addresses on F1AP IAB TNL Address Request and bridge wired F1-C/F1-U/OAM IP traffic between Donor-CU and wireless BAP/BH-RLC via ocudubap0.
+    components: [odu]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  # ============================================================================
+  # Phase 5: Colocated IAB-Node SHM/IPC Bus & 1-Hop End-to-End IAB over ZMQ
+  # ============================================================================
+  - id: REQ-IAB-NODE-001
+    release: Rel-16
+    phase: 5
+    spec: TS 38.401
+    clauses: ["§6.11", "§8.12"]
+    title: Colocated Duranta IAB-MT <-> OCUDU IAB-DU zero-copy SHM & Control UDS bus
+    description: Bridge MT-BAP and DU-BAP with sub-100us POSIX SHM transit rings and a Unix Domain Control Socket carrying assigned F1 TNL IPs, BAP address, timing sync, H/S/NA, Pre-BSR, and BH RLF.
+    components: [odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-F1BH-001
+    release: Rel-16
+    phase: 5
+    spec: TS 38.470
+    clauses: ["§4", "§5"]
+    title: End-to-end 1-hop F1-C (SCTP) and F1-U (GTP-U) over wireless BAP backhaul
+    description: Establish OCUDU IAB-DU F1 Setup over Duranta IAB-MT wireless backhaul and pass end-to-end Access UE registration, PDU session, ping, and iperf3 traffic.
+    components: [ocucp, ocuup, odu, duranta-ue, workspace]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  # ============================================================================
+  # Phase 6: Multi-Hop (2+ Hops), Dynamic Parent Switching, BH RLF & Flow Control
+  # ============================================================================
+  - id: REQ-IAB-MHOP-001
+    release: Rel-16
+    phase: 6
+    spec: TS 38.401
+    clauses: ["§6.11", "§8.12"]
+    title: Multi-hop (2+ hops) dynamic parent discovery and BAP transit forwarding
+    description: Dynamically attach Hop-2 Duranta IAB-MT to Hop-1 OCUDU IAB-DU (with zero hardcoded parent binding) and transit BAP PDUs across Hop-1 SHM ring for Hop-2 Access UE PDU sessions.
+    components: [ocucp, odu, duranta-ue, workspace]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-MIG-001
+    release: Rel-16
+    phase: 6
+    spec: TS 38.401
+    clauses: ["§8.13", "§8.16"]
+    title: Intra-donor dynamic parent migration and subtree route reconvergence
+    description: Migrate an active IAB-MT between Donor-DU and intermediate IAB-DU dynamically while recomputing routes for the node and its descendants without dropping served Access UEs.
+    components: [ocucp, odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-RLF-001
+    release: Rel-17
+    phase: 6
+    spec: TS 38.401
+    clauses: ["§8.14"]
+    title: BH RLF detection, downstream propagation, local rerouting & recovery
+    description: Detect BH RLF at IAB-MT, propagate BH RLF Indication downstream over BAP, perform local rerouting or clean re-establishment, and emit Rel-17 BH RLF Recovery Indication.
+    components: [ocucp, odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  # ============================================================================
+  # Phase 7: In-Band Half-Duplex TDD Multiplexing & Rel-18 Inter-Donor mIAB
+  # ============================================================================
+  - id: REQ-IAB-TDD-001
+    release: Rel-17
+    phase: 7
+    spec: TS 38.213
+    clauses: ["§14"]
+    title: In-band half-duplex TDD H/S/NA resource multiplexing and DCI format 2_5
+    description: Enforce H/S/NA slot/symbol masks in OCUDU Scheduler and Duranta IAB-MT, coordinate via F1AP/RRC (IAB-ResourceConfig-r17, tdd-UL-DL-ConfigDedicated-IAB-MT-r16), and signal Soft availability via DCI format 2_5 (AI-RNTI).
+    components: [ocucp, odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-MIAB-001
+    release: Rel-18
+    phase: 7
+    spec: TS 38.401
+    clauses: ["§6.11", "§8.16"]
+    title: Rel-18 Mobile IAB (mIAB) inter-donor migration over XnAP
+    description: Keep mobile IAB-DU F1-C/F1-U anchored at F1-terminating Donor-CU 1 while migrating mobile IAB-MT to non-F1-terminating Donor-CU 2 over XnAP (IAB Transport Migration Management/Modification, Resource Coordination, mIAB F1 Setup Trigger, PCI/RACH conflict avoidance).
+    components: [ocucp, ocuup, odu, duranta-ue, workspace]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  # ============================================================================
+  # Phase 8: NR-DC Simultaneous Dual-Parent IAB-MT Backhaul Redundancy
+  # ============================================================================
+  - id: REQ-IAB-NRDC-001
+    release: Rel-17
+    phase: 8
+    spec: TS 38.401
+    clauses: ["§6.11.4", "§8.15"]
+    title: NR-DC simultaneous dual-parent (MCG + SCG) IAB-MT backhaul & instant rerouting
+    description: Support concurrent MCG + SCG BH-RLC links in Duranta IAB-MT and OCUDU MN/SN CU-CP (via XnAP S-Node procedures), dual BAP addresses/paths, TDM/dual-RF coordination, and sub-50ms local MCG<->SCG failover on single-parent BH RLF.
+    components: [ocucp, ocuup, odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  # ============================================================================
+  # Phase 9: Real-Time OTA Timing Alignment, Hardening & TS 33.501 IPsec Security
+  # ============================================================================
+  - id: REQ-IAB-OTA-001
+    release: Rel-17
+    phase: 9
+    spec: TS 38.213
+    clauses: ["§4.2"]
+    title: OTA timing alignment (T_delta, Case 1 / Case 6 / Case 7) and SFN0 disciplining
+    description: Measure UL timing at parent DU, transmit T_delta MAC CE, compute Delta_T = T_TA/2 + T_delta at IAB-MT, and discipline colocated OCUDU IAB-DU lower_phy SFN0 within +/-1.5 us (TS 38.174 spec +/-3 us).
+    components: [odu, duranta-ue]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-RF-001
+    release: Rel-17
+    phase: 9
+    spec: TS 38.174
+    clauses: ["§6", "§7"]
+    title: Real-time OTA in-band half-duplex TDD conformance & soak stability
+    description: Verify zero-alloc hot-path determinism (<200 us per-hop BAP latency, zero late-TX deadlines), guard-symbol switching isolation, OTA parent/mIAB migration, and 24-hour stability soak on SDR hardware.
+    components: [ocucp, ocuup, odu, duranta-ue, workspace]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
+
+  - id: REQ-IAB-SEC-001
+    release: Rel-16
+    phase: 9
+    spec: TS 33.501
+    clauses: ["§16"]
+    title: TS 33.501 NDS/IP IPsec (xfrm/IKEv2) protection for F1-C and F1-U over wireless BH
+    description: Protect F1-C (SCTP) and F1-U (GTP-U) over wireless BAP backhaul with IPsec tunnel mode (plus E1AP IAB PSK Notification hook), enforced by default for commercial/OTA and toggleable off for early ZMQ debug.
+    components: [ocucp, ocuup, odu, duranta-ue, workspace]
+    status: PLANNED
+    code_refs: []
+    unit_tests: []
+    integration_tests: []
+    pcap_assertions: []
