@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Unit & In-Process Integration Tests for Multi-Node ZMQ Virtual RF Broker (REQ-IAB-SIM-001)
+
+#include "broker.hpp"
+#include "channel_matrix.hpp"
+
+#include <arpa/inet.h>
+#include <gtest/gtest.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#include <zmq.h>
+
+#include <chrono>
+#include <cmath>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace iab::rf_broker;
+
+TEST(ChannelMatrixTest, LinearGainAndSilenceCutoff)
+{
+  link_params lp0{0.0, 0, false};
+  EXPECT_NEAR(lp0.linear_gain(), 1.0f, 1e-6f);
+
+  link_params lp6{6.0206, 0, false};
+  EXPECT_NEAR(lp6.linear_gain(), 0.5f, 1e-4f);
+
+  link_params lp20{20.0, 0, false};
+  EXPECT_NEAR(lp20.linear_gain(), 0.1f, 1e-6f);
+
+  link_params lp_muted{0.0, 0, true};
+  EXPECT_FLOAT_EQ(lp_muted.linear_gain(), 0.0f);
+
+  link_params lp_cutoff{120.0, 0, false};
+  EXPECT_FLOAT_EQ(lp_cutoff.linear_gain(), 0.0f);
+}
+
+TEST(ChannelMatrixTest, MultiTransmitterSummingAndIsolation)
+{
+  channel_matrix mat({"donor_du", "iab_du_1", "iab_mt_2"});
+  ASSERT_TRUE(mat.set_link("donor_du", "iab_mt_2", link_params{6.0206, 0, false})); // ~0.5x
+  ASSERT_TRUE(mat.set_link("iab_du_1", "iab_mt_2", link_params{0.0, 0, false}));    // 1.0x
+
+  std::vector<cf_t> tx0(4, cf_t{2.0f, -4.0f});
+  std::vector<cf_t> tx1(4, cf_t{1.0f, 3.0f});
+  std::vector<cf_t> rx0(4), rx1(4), rx2(4);
+
+  std::vector<const cf_t*> tx_in  = {tx0.data(), tx1.data(), nullptr};
+  std::vector<cf_t*>       rx_out = {rx0.data(), rx1.data(), rx2.data()};
+
+  mat.mix_block(tx_in, rx_out, 4);
+
+  for (size_t i = 0; i < 4; ++i) {
+    // rx2 receives 0.5 * tx0 + 1.0 * tx1 = (1 + 1, -2 + 3) = (2, 1)
+    EXPECT_NEAR(rx2[i].real(), 2.0f, 1e-3f);
+    EXPECT_NEAR(rx2[i].imag(), 1.0f, 1e-3f);
+    // rx0 and rx1 have no active incoming links -> silence
+    EXPECT_FLOAT_EQ(rx0[i].real(), 0.0f);
+    EXPECT_FLOAT_EQ(rx1[i].real(), 0.0f);
+  }
+}
+
+TEST(ChannelMatrixTest, PropagationDelayShiftAccuracy)
+{
+  channel_matrix mat({"tx_a", "rx_b"}, 64);
+  ASSERT_TRUE(mat.set_link("tx_a", "rx_b", link_params{0.0, 3, false}));
+
+  std::vector<cf_t> tx(6);
+  for (size_t i = 0; i < 6; ++i) {
+    tx[i] = cf_t{static_cast<float>(i + 1), 0.0f};
+  }
+  std::vector<cf_t>        rx(6);
+  std::vector<const cf_t*> tx_in  = {tx.data(), nullptr};
+  std::vector<cf_t*>       rx_out = {nullptr, rx.data()};
+
+  mat.mix_block(tx_in, rx_out, 6);
+  // Delayed by 3 samples: [0, 0, 0, 1, 2, 3]
+  EXPECT_FLOAT_EQ(rx[0].real(), 0.0f);
+  EXPECT_FLOAT_EQ(rx[1].real(), 0.0f);
+  EXPECT_FLOAT_EQ(rx[2].real(), 0.0f);
+  EXPECT_FLOAT_EQ(rx[3].real(), 1.0f);
+  EXPECT_FLOAT_EQ(rx[4].real(), 2.0f);
+  EXPECT_FLOAT_EQ(rx[5].real(), 3.0f);
+}
+
+TEST(ChannelMatrixTest, JsonControlCommandsAndCutLink)
+{
+  channel_matrix mat({"donor_du", "iab_mt_1"});
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"set_bidir","a":"donor_du","b":"iab_mt_1","atten_db":20.0,"delay_samples":5})").find(R"("ok":true)"),
+            std::string::npos);
+  EXPECT_TRUE(mat.is_link_active(0, 1));
+  EXPECT_TRUE(mat.is_link_active(1, 0));
+  EXPECT_EQ(mat.get_link(0, 1).delay_samples, 5U);
+
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"cut_link","a":"donor_du","b":"iab_mt_1"})").find(R"("ok":true)"),
+            std::string::npos);
+  EXPECT_FALSE(mat.is_link_active(0, 1));
+  EXPECT_FALSE(mat.is_link_active(1, 0));
+
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"status"})").find(R"("donor_du")"), std::string::npos);
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"bogus"})").find(R"("ok":false)"), std::string::npos);
+}
+
+namespace {
+
+std::string send_tcp_cmd(uint16_t port, const std::string& line)
+{
+  int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  if (fd < 0) {
+    return "";
+  }
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port   = htons(port);
+  ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+  if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+    ::close(fd);
+    return "";
+  }
+  std::string payload = line + "\n";
+  (void)::send(fd, payload.data(), payload.size(), 0);
+  char        buf[1024]{};
+  ssize_t     n = ::recv(fd, buf, sizeof(buf) - 1, 0);
+  ::close(fd);
+  return (n > 0) ? std::string(buf, static_cast<size_t>(n)) : "";
+}
+
+} // namespace
+
+TEST(ZmqRfBrokerIntegrationTest, DynamicTwoParentSwitchAndLinkCutOverLiveZmq)
+{
+  broker_config cfg;
+  cfg.block_samples   = 64;
+  cfg.poll_timeout_ms = 5;
+  cfg.control_bind_ip = "127.0.0.1";
+  cfg.control_port    = 0; // ephemeral port
+  cfg.nodes           = {
+      {"du_a", "tcp://127.0.0.1:15601", "tcp://127.0.0.1:15611"},
+      {"du_b", "tcp://127.0.0.1:15602", "tcp://127.0.0.1:15612"},
+      {"mt_1", "tcp://127.0.0.1:15603", "tcp://127.0.0.1:15613"},
+  };
+  // Initially MT hears only DU_A (0 dB); DU_B is isolated.
+  cfg.initial_links = {
+      {"du_a", "mt_1", link_params{0.0, 0, false}},
+      {"mt_1", "du_a", link_params{0.0, 0, false}},
+  };
+
+  void* ctx = ::zmq_ctx_new();
+  ASSERT_NE(ctx, nullptr);
+
+  // Emulate 3 nodes' TX (ZMQ_REP bound) and RX (ZMQ_REQ connected to broker).
+  void* du_a_tx = ::zmq_socket(ctx, ZMQ_REP);
+  void* du_b_tx = ::zmq_socket(ctx, ZMQ_REP);
+  void* mt_1_tx = ::zmq_socket(ctx, ZMQ_REP);
+  int   linger  = 0;
+  int   timeout = 2000;
+  for (void* s : {du_a_tx, du_b_tx, mt_1_tx}) {
+    ::zmq_setsockopt(s, ZMQ_LINGER, &linger, sizeof(linger));
+    ::zmq_setsockopt(s, ZMQ_RCVTIMEO, &timeout, sizeof(timeout));
+    ::zmq_setsockopt(s, ZMQ_SNDTIMEO, &timeout, sizeof(timeout));
+  }
+  ASSERT_EQ(::zmq_bind(du_a_tx, "tcp://127.0.0.1:15601"), 0);
+  ASSERT_EQ(::zmq_bind(du_b_tx, "tcp://127.0.0.1:15602"), 0);
+  ASSERT_EQ(::zmq_bind(mt_1_tx, "tcp://127.0.0.1:15603"), 0);
+
+  zmq_rf_broker broker(cfg);
+  ASSERT_TRUE(broker.start());
+  ASSERT_GT(broker.control_port(), 0);
+
+  void* du_a_rx = ::zmq_socket(ctx, ZMQ_REQ);
+  void* du_b_rx = ::zmq_socket(ctx, ZMQ_REQ);
+  void* mt_1_rx = ::zmq_socket(ctx, ZMQ_REQ);
+  for (void* s : {du_a_rx, du_b_rx, mt_1_rx}) {
+    ::zmq_setsockopt(s, ZMQ_LINGER, &linger, sizeof(linger));
+    ::zmq_setsockopt(s, ZMQ_RCVTIMEO, &timeout, sizeof(timeout));
+    ::zmq_setsockopt(s, ZMQ_SNDTIMEO, &timeout, sizeof(timeout));
+  }
+  ASSERT_EQ(::zmq_connect(du_a_rx, "tcp://127.0.0.1:15611"), 0);
+  ASSERT_EQ(::zmq_connect(du_b_rx, "tcp://127.0.0.1:15612"), 0);
+  ASSERT_EQ(::zmq_connect(mt_1_rx, "tcp://127.0.0.1:15613"), 0);
+
+  // Helper: perform one lockstep exchange across all 3 nodes.
+  auto step_once = [&](cf_t sig_a, cf_t sig_b, cf_t sig_mt) -> std::vector<cf_t> {
+    std::vector<cf_t> buf_a(64, sig_a), buf_b(64, sig_b), buf_mt(64, sig_mt);
+    uint8_t           req = 0;
+
+    // Send RX requests to broker from all 3 nodes.
+    EXPECT_EQ(::zmq_send(du_a_rx, &req, 1, 0), 1);
+    EXPECT_EQ(::zmq_send(du_b_rx, &req, 1, 0), 1);
+    EXPECT_EQ(::zmq_send(mt_1_rx, &req, 1, 0), 1);
+
+    // Answer broker's TX pull requests from all 3 nodes.
+    uint8_t dummy = 0;
+    EXPECT_EQ(::zmq_recv(du_a_tx, &dummy, 1, 0), 1);
+    EXPECT_EQ(::zmq_send(du_a_tx, buf_a.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+    EXPECT_EQ(::zmq_recv(du_b_tx, &dummy, 1, 0), 1);
+    EXPECT_EQ(::zmq_send(du_b_tx, buf_b.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+    EXPECT_EQ(::zmq_recv(mt_1_tx, &dummy, 1, 0), 1);
+    EXPECT_EQ(::zmq_send(mt_1_tx, buf_mt.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+
+    // Receive mixed RX frames.
+    std::vector<cf_t> rx_a(64), rx_b(64), rx_mt(64);
+    EXPECT_EQ(::zmq_recv(du_a_rx, rx_a.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+    EXPECT_EQ(::zmq_recv(du_b_rx, rx_b.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+    EXPECT_EQ(::zmq_recv(mt_1_rx, rx_mt.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+    return rx_mt;
+  };
+
+  // 1. Initially MT hears only DU_A (1.0 + 0j).
+  auto rx1 = step_once(cf_t{1.0f, 0.0f}, cf_t{5.0f, 0.0f}, cf_t{0.2f, 0.0f});
+  EXPECT_NEAR(rx1[0].real(), 1.0f, 1e-4f);
+
+  // 2. Dynamically switch MT from DU_A to DU_B via live TCP JSON control API!
+  auto resp1 = send_tcp_cmd(broker.control_port(), R"({"cmd":"cut_link","a":"du_a","b":"mt_1"})");
+  EXPECT_NE(resp1.find(R"("ok":true)"), std::string::npos);
+  auto resp2 = send_tcp_cmd(broker.control_port(), R"({"cmd":"set_bidir","a":"du_b","b":"mt_1","atten_db":0.0})");
+  EXPECT_NE(resp2.find(R"("ok":true)"), std::string::npos);
+
+  auto rx2 = step_once(cf_t{1.0f, 0.0f}, cf_t{5.0f, 0.0f}, cf_t{0.2f, 0.0f});
+  EXPECT_NEAR(rx2[0].real(), 5.0f, 1e-4f);
+
+  // 3. Inject BH RLF (cut DU_B too) -> MT receives pure silence without deadlocking!
+  auto resp3 = send_tcp_cmd(broker.control_port(), R"({"cmd":"cut_link","a":"du_b","b":"mt_1"})");
+  EXPECT_NE(resp3.find(R"("ok":true)"), std::string::npos);
+
+  auto rx3 = step_once(cf_t{1.0f, 0.0f}, cf_t{5.0f, 0.0f}, cf_t{0.2f, 0.0f});
+  EXPECT_FLOAT_EQ(rx3[0].real(), 0.0f);
+
+  broker.stop();
+  for (void* s : {du_a_tx, du_b_tx, mt_1_tx, du_a_rx, du_b_rx, mt_1_rx}) {
+    ::zmq_close(s);
+  }
+  ::zmq_ctx_term(ctx);
+}

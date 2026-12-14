@@ -33,9 +33,14 @@ requirements:
     title: Multi-Node ZMQ Virtual RF Broker for dynamic topology & mobility testing
     description: Support N DUs x M UEs/MTs with runtime-adjustable per-link attenuation and propagation delay so IAB-MTs dynamically discover, attach, chain, and migrate across arbitrary DUs.
     components: [workspace]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
+    status: IMPLEMENTED
+    code_refs:
+      - tools/zmq-rf-broker/src/channel_matrix.cpp
+      - tools/zmq-rf-broker/src/control_server.cpp
+      - tools/zmq-rf-broker/src/broker.cpp
+      - tools/zmq-rf-broker/src/main.cpp
+    unit_tests:
+      - zmq_rf_broker_test
     integration_tests: []
     pcap_assertions: []
 

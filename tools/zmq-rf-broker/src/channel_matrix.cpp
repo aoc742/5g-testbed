@@ -1,0 +1,334 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Multi-Node ZMQ Virtual RF Channel Matrix & Sample Mixer (REQ-IAB-SIM-001)
+
+#include "channel_matrix.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <optional>
+#include <sstream>
+
+namespace iab::rf_broker {
+
+namespace {
+
+constexpr double SILENCE_ATTEN_DB = 120.0;
+
+std::optional<std::string> extract_json_string(const std::string& json, const std::string& key)
+{
+  const std::string needle = "\"" + key + "\"";
+  auto              pos    = json.find(needle);
+  if (pos == std::string::npos) {
+    return std::nullopt;
+  }
+  pos = json.find(':', pos + needle.size());
+  if (pos == std::string::npos) {
+    return std::nullopt;
+  }
+  pos = json.find('"', pos + 1);
+  if (pos == std::string::npos) {
+    return std::nullopt;
+  }
+  auto end = json.find('"', pos + 1);
+  if (end == std::string::npos) {
+    return std::nullopt;
+  }
+  return json.substr(pos + 1, end - pos - 1);
+}
+
+std::optional<double> extract_json_number(const std::string& json, const std::string& key)
+{
+  const std::string needle = "\"" + key + "\"";
+  auto              pos    = json.find(needle);
+  if (pos == std::string::npos) {
+    return std::nullopt;
+  }
+  pos = json.find(':', pos + needle.size());
+  if (pos == std::string::npos) {
+    return std::nullopt;
+  }
+  ++pos;
+  while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) {
+    ++pos;
+  }
+  if (pos >= json.size()) {
+    return std::nullopt;
+  }
+  char*  endptr = nullptr;
+  double val    = std::strtod(json.c_str() + pos, &endptr);
+  if (endptr == json.c_str() + pos) {
+    return std::nullopt;
+  }
+  return val;
+}
+
+std::optional<bool> extract_json_bool(const std::string& json, const std::string& key)
+{
+  const std::string needle = "\"" + key + "\"";
+  auto              pos    = json.find(needle);
+  if (pos == std::string::npos) {
+    return std::nullopt;
+  }
+  pos = json.find(':', pos + needle.size());
+  if (pos == std::string::npos) {
+    return std::nullopt;
+  }
+  ++pos;
+  while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) {
+    ++pos;
+  }
+  if (json.compare(pos, 4, "true") == 0) {
+    return true;
+  }
+  if (json.compare(pos, 5, "false") == 0) {
+    return false;
+  }
+  return std::nullopt;
+}
+
+} // namespace
+
+float link_params::linear_gain() const noexcept
+{
+  if (muted || atten_db >= SILENCE_ATTEN_DB) {
+    return 0.0f;
+  }
+  return static_cast<float>(std::pow(10.0, -atten_db / 20.0));
+}
+
+delay_line::delay_line(size_t max_delay_samples) :
+  max_delay_(max_delay_samples),
+  capacity_(std::max<size_t>(max_delay_samples * 2, 32768)),
+  ring_(capacity_, cf_t{0.0f, 0.0f})
+{
+}
+
+void delay_line::push(const cf_t* samples, size_t count)
+{
+  if (count == 0) {
+    return;
+  }
+  if (count > capacity_) {
+    // Resize keeping chronological continuity if block size exceeds initial capacity.
+    capacity_ = count * 2 + max_delay_;
+    ring_.assign(capacity_, cf_t{0.0f, 0.0f});
+    write_pos_ = 0;
+  }
+  for (size_t i = 0; i < count; ++i) {
+    ring_[write_pos_] = (samples != nullptr) ? samples[i] : cf_t{0.0f, 0.0f};
+    write_pos_        = (write_pos_ + 1) % capacity_;
+  }
+}
+
+void delay_line::accumulate_delayed(cf_t* dst, size_t count, uint32_t delay_samples, float gain) const
+{
+  if (count == 0 || gain == 0.0f) {
+    return;
+  }
+  const size_t clamped_delay = std::min<size_t>(delay_samples, max_delay_);
+  const size_t total_back    = count + clamped_delay;
+  if (total_back > capacity_) {
+    return;
+  }
+  size_t read_pos = (write_pos_ + capacity_ - total_back) % capacity_;
+  for (size_t i = 0; i < count; ++i) {
+    dst[i] += ring_[read_pos] * gain;
+    read_pos = (read_pos + 1) % capacity_;
+  }
+}
+
+channel_matrix::channel_matrix(std::vector<std::string> node_names, size_t max_delay_samples) :
+  node_names_(std::move(node_names)),
+  links_(node_names_.size() * node_names_.size())
+{
+  delays_.reserve(node_names_.size());
+  for (size_t i = 0; i < node_names_.size(); ++i) {
+    name_to_idx_[node_names_[i]] = static_cast<int>(i);
+    delays_.emplace_back(max_delay_samples);
+  }
+}
+
+int channel_matrix::find_node(const std::string& name) const noexcept
+{
+  auto it = name_to_idx_.find(name);
+  return (it == name_to_idx_.end()) ? -1 : it->second;
+}
+
+bool channel_matrix::set_link(const std::string& tx_name, const std::string& rx_name, const link_params& params)
+{
+  const int tx = find_node(tx_name);
+  const int rx = find_node(rx_name);
+  if (tx < 0 || rx < 0 || tx == rx) {
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  links_[static_cast<size_t>(tx) * node_names_.size() + static_cast<size_t>(rx)] = params;
+  return true;
+}
+
+bool channel_matrix::set_bidir(const std::string& a_name, const std::string& b_name, const link_params& params)
+{
+  const int a = find_node(a_name);
+  const int b = find_node(b_name);
+  if (a < 0 || b < 0 || a == b) {
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  const size_t                n = node_names_.size();
+  links_[static_cast<size_t>(a) * n + static_cast<size_t>(b)] = params;
+  links_[static_cast<size_t>(b) * n + static_cast<size_t>(a)] = params;
+  return true;
+}
+
+bool channel_matrix::cut_link(const std::string& a_name, const std::string& b_name)
+{
+  return set_bidir(a_name, b_name, link_params{140.0, 0, true});
+}
+
+link_params channel_matrix::get_link(size_t tx_idx, size_t rx_idx) const
+{
+  std::lock_guard<std::mutex> lock(mutex_);
+  return links_.at(tx_idx * node_names_.size() + rx_idx);
+}
+
+bool channel_matrix::is_link_active(size_t tx_idx, size_t rx_idx) const
+{
+  return get_link(tx_idx, rx_idx).linear_gain() > 0.0f;
+}
+
+void channel_matrix::mix_block(const std::vector<const cf_t*>& tx_inputs,
+                               std::vector<cf_t*>&             rx_outputs,
+                               size_t                          count)
+{
+  const size_t n = node_names_.size();
+  if (tx_inputs.size() != n || rx_outputs.size() != n || count == 0) {
+    return;
+  }
+
+  // Snapshot link parameters under lock so sample math runs without holding the mutex.
+  std::vector<link_params> snapshot;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    snapshot = links_;
+  }
+
+  for (size_t tx = 0; tx < n; ++tx) {
+    delays_[tx].push(tx_inputs[tx], count);
+  }
+
+  for (size_t rx = 0; rx < n; ++rx) {
+    if (rx_outputs[rx] == nullptr) {
+      continue;
+    }
+    std::fill_n(rx_outputs[rx], count, cf_t{0.0f, 0.0f});
+    for (size_t tx = 0; tx < n; ++tx) {
+      if (tx == rx) {
+        continue;
+      }
+      const link_params& lp   = snapshot[tx * n + rx];
+      const float        gain = lp.linear_gain();
+      if (gain > 0.0f) {
+        delays_[tx].accumulate_delayed(rx_outputs[rx], count, lp.delay_samples, gain);
+      }
+    }
+  }
+}
+
+std::string channel_matrix::handle_json_command(const std::string&           cmd_line,
+                                                const std::vector<bool>&     attached_flags,
+                                                const std::vector<uint64_t>& rx_blocks,
+                                                const std::vector<uint64_t>& tx_blocks)
+{
+  auto cmd = extract_json_string(cmd_line, "cmd");
+  if (!cmd.has_value()) {
+    return R"({"ok":false,"error":"missing cmd field"})";
+  }
+
+  if (*cmd == "set_link") {
+    auto tx = extract_json_string(cmd_line, "tx");
+    auto rx = extract_json_string(cmd_line, "rx");
+    if (!tx || !rx) {
+      return R"({"ok":false,"error":"set_link requires tx and rx"})";
+    }
+    link_params lp;
+    lp.atten_db      = extract_json_number(cmd_line, "atten_db").value_or(0.0);
+    lp.delay_samples = static_cast<uint32_t>(
+        std::max(0.0, extract_json_number(cmd_line, "delay_samples").value_or(0.0)));
+    lp.muted = extract_json_bool(cmd_line, "muted").value_or(false);
+    if (!set_link(*tx, *rx, lp)) {
+      return R"({"ok":false,"error":"unknown or identical node names"})";
+    }
+    return R"({"ok":true,"cmd":"set_link"})";
+  }
+
+  if (*cmd == "set_bidir") {
+    auto a = extract_json_string(cmd_line, "a");
+    auto b = extract_json_string(cmd_line, "b");
+    if (!a || !b) {
+      return R"({"ok":false,"error":"set_bidir requires a and b"})";
+    }
+    link_params lp;
+    lp.atten_db      = extract_json_number(cmd_line, "atten_db").value_or(0.0);
+    lp.delay_samples = static_cast<uint32_t>(
+        std::max(0.0, extract_json_number(cmd_line, "delay_samples").value_or(0.0)));
+    lp.muted = extract_json_bool(cmd_line, "muted").value_or(false);
+    if (!set_bidir(*a, *b, lp)) {
+      return R"({"ok":false,"error":"unknown or identical node names"})";
+    }
+    return R"({"ok":true,"cmd":"set_bidir"})";
+  }
+
+  if (*cmd == "cut_link") {
+    auto a = extract_json_string(cmd_line, "a");
+    auto b = extract_json_string(cmd_line, "b");
+    if (!a || !b) {
+      return R"({"ok":false,"error":"cut_link requires a and b"})";
+    }
+    if (!cut_link(*a, *b)) {
+      return R"({"ok":false,"error":"unknown or identical node names"})";
+    }
+    return R"({"ok":true,"cmd":"cut_link"})";
+  }
+
+  if (*cmd == "status") {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::ostringstream          os;
+    os << R"({"ok":true,"nodes":[)";
+    for (size_t i = 0; i < node_names_.size(); ++i) {
+      if (i > 0) {
+        os << ',';
+      }
+      const bool     att = (i < attached_flags.size()) ? attached_flags[i] : false;
+      const uint64_t rxb = (i < rx_blocks.size()) ? rx_blocks[i] : 0;
+      const uint64_t txb = (i < tx_blocks.size()) ? tx_blocks[i] : 0;
+      os << R"({"name":")" << node_names_[i] << R"(","attached":)" << (att ? "true" : "false")
+         << R"(,"tx_blocks":)" << txb << R"(,"rx_blocks":)" << rxb << "}";
+    }
+    os << R"(],"links":[)";
+    bool first = true;
+    for (size_t tx = 0; tx < node_names_.size(); ++tx) {
+      for (size_t rx = 0; rx < node_names_.size(); ++rx) {
+        if (tx == rx) {
+          continue;
+        }
+        const link_params& lp = links_[tx * node_names_.size() + rx];
+        if (!lp.muted && lp.atten_db < SILENCE_ATTEN_DB) {
+          if (!first) {
+            os << ',';
+          }
+          first = false;
+          os << R"({"tx":")" << node_names_[tx] << R"(","rx":")" << node_names_[rx]
+             << R"(","atten_db":)" << lp.atten_db << R"(,"delay_samples":)" << lp.delay_samples
+             << R"(,"muted":false})";
+        }
+      }
+    }
+    os << "]}";
+    return os.str();
+  }
+
+  return R"({"ok":false,"error":"unknown command"})";
+}
+
+} // namespace iab::rf_broker

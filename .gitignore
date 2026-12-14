@@ -1,5 +1,5 @@
 # Cloned upstream repositories
-src/
+/src/
 
 # Runtime logs and packet captures
 logs/

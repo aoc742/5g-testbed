@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Multi-Node ZMQ Virtual RF Channel Matrix & Sample Mixer (REQ-IAB-SIM-001)
+
+#pragma once
+
+#include <complex>
+#include <cstddef>
+#include <cstdint>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace iab::rf_broker {
+
+using cf_t = std::complex<float>;
+
+struct link_params {
+  double   atten_db      = 140.0;
+  uint32_t delay_samples = 0;
+  bool     muted         = true;
+
+  /// Linear amplitude gain; returns 0.0f if muted or attenuated >= 120 dB.
+  [[nodiscard]] float linear_gain() const noexcept;
+};
+
+struct node_config {
+  std::string name;
+  /// ZMQ endpoint where this node binds its TX ZMQ_REP socket (broker connects ZMQ_REQ here).
+  std::string tx_connect_addr;
+  /// ZMQ endpoint where broker binds its ZMQ_REP socket for this node's RX ZMQ_REQ socket.
+  std::string rx_bind_addr;
+};
+
+struct link_config {
+  std::string tx_node;
+  std::string rx_node;
+  link_params params;
+};
+
+/// Fixed-capacity sample delay line per transmitter for integer-sample propagation delay.
+class delay_line {
+public:
+  explicit delay_line(size_t max_delay_samples = 16384);
+
+  /// Push `count` new samples into the history ring buffer.
+  void push(const cf_t* samples, size_t count);
+
+  /// Accumulate `count` samples delayed by `delay_samples` scaled by `gain` into `dst`.
+  /// Assumes `push(latest, count)` was just called for the current block.
+  void accumulate_delayed(cf_t* dst, size_t count, uint32_t delay_samples, float gain) const;
+
+  [[nodiscard]] size_t max_delay() const noexcept { return max_delay_; }
+
+private:
+  size_t            max_delay_;
+  size_t            capacity_;
+  std::vector<cf_t> ring_;
+  size_t            write_pos_ = 0;
+};
+
+/// Thread-safe N x N directed RF link matrix + deterministic block mixer + JSON command handler.
+class channel_matrix {
+public:
+  explicit channel_matrix(std::vector<std::string> node_names, size_t max_delay_samples = 16384);
+
+  [[nodiscard]] size_t num_nodes() const noexcept { return node_names_.size(); }
+  [[nodiscard]] int    find_node(const std::string& name) const noexcept;
+  [[nodiscard]] const std::string& node_name(size_t idx) const { return node_names_.at(idx); }
+
+  bool set_link(const std::string& tx_name, const std::string& rx_name, const link_params& params);
+  bool set_bidir(const std::string& a_name, const std::string& b_name, const link_params& params);
+  bool cut_link(const std::string& a_name, const std::string& b_name);
+
+  [[nodiscard]] link_params get_link(size_t tx_idx, size_t rx_idx) const;
+
+  /// Returns true if `tx_idx -> rx_idx` currently has non-zero linear gain.
+  [[nodiscard]] bool is_link_active(size_t tx_idx, size_t rx_idx) const;
+
+  /// Push one block of `count` TX samples for each node (null pointer treated as silence)
+  /// and write mixed RX output blocks into `rx_outputs[rx_idx]` (size >= count).
+  void mix_block(const std::vector<const cf_t*>& tx_inputs,
+                 std::vector<cf_t*>&             rx_outputs,
+                 size_t                          count);
+
+  /// Handle a single-line JSON control command and return a single-line JSON response.
+  std::string handle_json_command(const std::string& cmd_line,
+                                  const std::vector<bool>& attached_flags = {},
+                                  const std::vector<uint64_t>& rx_blocks = {},
+                                  const std::vector<uint64_t>& tx_blocks = {});
+
+private:
+  std::vector<std::string>             node_names_;
+  std::unordered_map<std::string, int> name_to_idx_;
+  mutable std::mutex                   mutex_;
+  std::vector<link_params>             links_;  // row-major: tx * N + rx
+  std::vector<delay_line>              delays_; // one per TX node
+};
+
+} // namespace iab::rf_broker

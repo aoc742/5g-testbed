@@ -5,7 +5,7 @@
 | Phase | Req ID | 3GPP Spec | Unit Tests (L1) | Integration / ZMQ / OTA Tests (L2–L4) | PCAP Assertions (`tshark`) | Status |
 | :---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | P0 | `REQ-IAB-ASN1-001` | TS 38.331 | — | — | — | **PLANNED** |
-| P0 | `REQ-IAB-SIM-001` | TS 38.401 | — | — | — | **PLANNED** |
+| P0 | `REQ-IAB-SIM-001` | TS 38.401 | `zmq_rf_broker_test` | — | — | **IMPLEMENTED** |
 | P1 | `REQ-IAB-BAP-001` | TS 38.340 | — | — | — | **PLANNED** |
 | P1 | `REQ-IAB-BAP-002` | TS 38.340 | — | — | — | **PLANNED** |
 | P1 | `REQ-IAB-BAP-003` | TS 38.340 | — | — | — | **PLANNED** |

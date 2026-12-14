@@ -3,7 +3,7 @@ COMPOSE := docker compose
 
 .PHONY: help env clone images up down ps check-sctp \
         build-ocudu build-duranta build-all \
-        test-ocudu test-duranta test-all verify-traceability \
+        test-ocudu test-duranta test-broker test-all verify-traceability \
         run-cu-cp run-cu-up run-du run-ue \
         logs-core ping-test \
         shell-core shell-cu-cp shell-cu-up shell-du shell-ue
@@ -78,11 +78,14 @@ test-ocudu:
 test-duranta:
 	docker exec duranta-ue bash -lc "cmake -S /workspace/openairinterface5g -B /workspace/duranta-build/test_build -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DENABLE_TESTS=ON -DSANITIZE_ADDRESS=ON -DOAI_ZMQ=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache && cmake --build /workspace/duranta-build/test_build --target $(DURANTA_TEST_TARGETS) -- -j$(BUILD_JOBS) && ctest --test-dir /workspace/duranta-build/test_build -R '$(DURANTA_TEST_REGEX)' --output-on-failure"
 
+test-broker:
+	docker run --rm --entrypoint bash -v $(CURDIR)/tools:/tools -w /tools/zmq-rf-broker ocudu-dev:ubuntu24.04 -lc "cmake -S . -B /tmp/broker-build -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build /tmp/broker-build -j$(BUILD_JOBS) && ctest --test-dir /tmp/broker-build --output-on-failure"
+
 verify-traceability:
 	python3 scripts/verify_traceability.py --check
 	python3 scripts/verify_iab_pcap.py --self-test
 
-test-all: verify-traceability test-ocudu test-duranta
+test-all: verify-traceability test-broker test-ocudu test-duranta
 
 run-cu-cp:
 	docker exec -it ocudu-cu-cp ocudu-dev run
