@@ -3,9 +3,16 @@ COMPOSE := docker compose
 
 .PHONY: help env clone images up down ps check-sctp \
         build-ocudu build-duranta build-all \
+        test-ocudu test-duranta test-all verify-traceability \
         run-cu-cp run-cu-up run-du run-ue \
         logs-core ping-test \
         shell-core shell-cu-cp shell-cu-up shell-du shell-ue
+
+BUILD_JOBS ?= 6
+OCUDU_TEST_TARGETS ?= asn1_rrc_nr_test asn1_f1ap_test asn1_ngap_test asn1_e1ap_test
+OCUDU_TEST_REGEX ?= asn1_rrc_nr|asn1_f1ap|asn1_ngap|asn1_e1ap
+DURANTA_TEST_TARGETS ?= test_asn1_msg test_nr_rlc_am_entity test_ring_buffer
+DURANTA_TEST_REGEX ?= test_asn1_msg|test_nr_rlc_am_entity|test_ring_buffer
 
 help:
 	@echo "OCUDU (CU-CP/CU-UP/DU) + Duranta UE + Open5GS Dev Workspace"
@@ -64,6 +71,18 @@ build-duranta:
 	docker exec -it duranta-ue duranta-dev build
 
 build-all: build-ocudu build-duranta
+
+test-ocudu:
+	docker exec ocudu-cu-cp bash -lc "cmake -S /workspace/ocudu -B /workspace/ocudu-build -GNinja -DBUILD_TESTS=ON -DENABLE_ZEROMQ=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache && cmake --build /workspace/ocudu-build --target $(OCUDU_TEST_TARGETS) -- -j$(BUILD_JOBS) && ctest --test-dir /workspace/ocudu-build -R '$(OCUDU_TEST_REGEX)' --output-on-failure"
+
+test-duranta:
+	docker exec duranta-ue bash -lc "cmake -S /workspace/openairinterface5g -B /workspace/duranta-build/test_build -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DENABLE_TESTS=ON -DSANITIZE_ADDRESS=ON -DOAI_ZMQ=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache && cmake --build /workspace/duranta-build/test_build --target $(DURANTA_TEST_TARGETS) -- -j$(BUILD_JOBS) && ctest --test-dir /workspace/duranta-build/test_build -R '$(DURANTA_TEST_REGEX)' --output-on-failure"
+
+verify-traceability:
+	python3 scripts/verify_traceability.py --check
+	python3 scripts/verify_iab_pcap.py --self-test
+
+test-all: verify-traceability test-ocudu test-duranta
 
 run-cu-cp:
 	docker exec -it ocudu-cu-cp ocudu-dev run

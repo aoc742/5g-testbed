@@ -31,7 +31,7 @@ do_configure() {
         -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
         -DENABLE_EXPORT=ON \
         -DENABLE_ZEROMQ=ON \
-        -DBUILD_TESTS=OFF
+        -DBUILD_TESTS=ON
 }
 
 do_build() {
