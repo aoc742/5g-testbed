@@ -269,3 +269,159 @@ TEST(ZmqRfBrokerIntegrationTest, DynamicTwoParentSwitchAndLinkCutOverLiveZmq)
   }
   ::zmq_ctx_term(ctx);
 }
+
+TEST(ZmqRfBrokerIntegrationTest, UnattachedRxPeerPreservesAttachedTxRxParity)
+{
+  broker_config cfg;
+  cfg.block_samples   = 64;
+  cfg.poll_timeout_ms = 5;
+  cfg.control_bind_ip = "127.0.0.1";
+  cfg.control_port    = 0;
+  cfg.nodes           = {
+      {"du", "tcp://127.0.0.1:15621", "tcp://127.0.0.1:15631"},
+      {"ue", "tcp://127.0.0.1:15622", "tcp://127.0.0.1:15632"},
+  };
+  cfg.initial_links = {
+      {"du", "ue", link_params{0.0, 0, false}},
+      {"ue", "du", link_params{0.0, 0, false}},
+  };
+
+  void* ctx = ::zmq_ctx_new();
+  ASSERT_NE(ctx, nullptr);
+
+  void* du_tx   = ::zmq_socket(ctx, ZMQ_REP);
+  void* ue_tx   = ::zmq_socket(ctx, ZMQ_REP);
+  int   linger  = 0;
+  int   timeout = 2000;
+  for (void* s : {du_tx, ue_tx}) {
+    ::zmq_setsockopt(s, ZMQ_LINGER, &linger, sizeof(linger));
+    ::zmq_setsockopt(s, ZMQ_RCVTIMEO, &timeout, sizeof(timeout));
+    ::zmq_setsockopt(s, ZMQ_SNDTIMEO, &timeout, sizeof(timeout));
+  }
+  ASSERT_EQ(::zmq_bind(du_tx, "tcp://127.0.0.1:15621"), 0);
+  ASSERT_EQ(::zmq_bind(ue_tx, "tcp://127.0.0.1:15622"), 0);
+
+  zmq_rf_broker broker(cfg);
+  ASSERT_TRUE(broker.start());
+  ASSERT_GT(broker.control_port(), 0);
+
+  void* du_rx = ::zmq_socket(ctx, ZMQ_REQ);
+  void* ue_rx = ::zmq_socket(ctx, ZMQ_REQ);
+  for (void* s : {du_rx, ue_rx}) {
+    ::zmq_setsockopt(s, ZMQ_LINGER, &linger, sizeof(linger));
+    ::zmq_setsockopt(s, ZMQ_RCVTIMEO, &timeout, sizeof(timeout));
+    ::zmq_setsockopt(s, ZMQ_SNDTIMEO, &timeout, sizeof(timeout));
+  }
+  ASSERT_EQ(::zmq_connect(du_rx, "tcp://127.0.0.1:15631"), 0);
+  ASSERT_EQ(::zmq_connect(ue_rx, "tcp://127.0.0.1:15632"), 0);
+
+  // 1. Attach DU on TX and confirm an unattached UE polling RX cannot advance DU's TX clock
+  //    before DU submits its matching RX request.
+  uint8_t           req   = 0;
+  uint8_t           dummy = 0;
+  std::vector<cf_t> du_buf(64, cf_t{1.25f, 0.0f});
+  ASSERT_EQ(::zmq_recv(du_tx, &dummy, 1, 0), 1);
+  ASSERT_EQ(::zmq_send(du_tx, du_buf.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+
+  bool du_attached = false;
+  for (int attempt = 0; attempt < 200; ++attempt) {
+    std::string st = send_tcp_cmd(broker.control_port(), R"({"cmd":"status"})");
+    if (st.find(R"("name":"du","attached":true)") != std::string::npos) {
+      du_attached = true;
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  ASSERT_TRUE(du_attached);
+
+  // Unattached UE sends an RX request while DU has TX buffered but has NOT sent RX yet.
+  ASSERT_EQ(::zmq_send(ue_rx, &req, 1, 0), 1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(30));
+
+  std::string st_before = send_tcp_cmd(broker.control_port(), R"({"cmd":"status"})");
+  EXPECT_NE(st_before.find(R"("name":"du","attached":true,"tx_blocks":0,"rx_blocks":0)"), std::string::npos)
+      << "status: " << st_before;
+  EXPECT_NE(st_before.find(R"("name":"ue","attached":false,"tx_blocks":0,"rx_blocks":0)"), std::string::npos)
+      << "status: " << st_before;
+
+  // Now DU sends its matching RX request -> tick 1 completes for DU while unattached UE
+  // stays at rx_blocks == 0 (no premature RX prefetch skew!).
+  std::vector<cf_t> rx_du(64), rx_ue(64);
+  ASSERT_EQ(::zmq_send(du_rx, &req, 1, 0), 1);
+  ASSERT_EQ(::zmq_recv(du_rx, rx_du.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+  EXPECT_FLOAT_EQ(rx_du[0].real(), 0.0f);
+
+  // 2. Run 4 more ticks for DU while UE remains unattached with ue_rx latched.
+  for (int tick = 0; tick < 4; ++tick) {
+    ASSERT_EQ(::zmq_recv(du_tx, &dummy, 1, 0), 1);
+    ASSERT_EQ(::zmq_send(du_tx, du_buf.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+    ASSERT_EQ(::zmq_send(du_rx, &req, 1, 0), 1);
+    ASSERT_EQ(::zmq_recv(du_rx, rx_du.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+  }
+
+  std::string st_mid = send_tcp_cmd(broker.control_port(), R"({"cmd":"status"})");
+  EXPECT_NE(st_mid.find(R"("name":"du","attached":true,"tx_blocks":5,"rx_blocks":5)"), std::string::npos)
+      << "status: " << st_mid;
+  EXPECT_NE(st_mid.find(R"("name":"ue","attached":false,"tx_blocks":0,"rx_blocks":0)"), std::string::npos)
+      << "status: " << st_mid;
+
+  // 3. Partial UE TX (< block_samples) must NOT prematurely attach UE or release RX;
+  //    completing >= block_samples attaches UE.
+  std::vector<cf_t> half_ue(32, cf_t{2.5f, 0.0f});
+  ASSERT_EQ(::zmq_recv(ue_tx, &dummy, 1, 0), 1);
+  ASSERT_EQ(::zmq_send(ue_tx, half_ue.data(), 32 * sizeof(cf_t), 0), static_cast<int>(32 * sizeof(cf_t)));
+  std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  std::string st_partial = send_tcp_cmd(broker.control_port(), R"({"cmd":"status"})");
+  EXPECT_NE(st_partial.find(R"("name":"ue","attached":false,"tx_blocks":0,"rx_blocks":0)"), std::string::npos)
+      << "status: " << st_partial;
+
+  ASSERT_EQ(::zmq_recv(ue_tx, &dummy, 1, 0), 1);
+  ASSERT_EQ(::zmq_send(ue_tx, half_ue.data(), 32 * sizeof(cf_t), 0), static_cast<int>(32 * sizeof(cf_t)));
+  bool ue_attached = false;
+  for (int attempt = 0; attempt < 200; ++attempt) {
+    std::string st = send_tcp_cmd(broker.control_port(), R"({"cmd":"status"})");
+    if (st.find(R"("name":"ue","attached":true)") != std::string::npos) {
+      ue_attached = true;
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  ASSERT_TRUE(ue_attached);
+
+  // 4. Drain the initial full-block lockstep tick (UE's 32+32 TX samples and latched ue_rx
+  //    from Step 1 are already waiting) and 2 more full ticks -> zero TX/RX skew on both nodes!
+  std::vector<cf_t> du_sig(64, cf_t{3.0f, 0.0f});
+  std::vector<cf_t> ue_sig(64, cf_t{2.5f, 0.0f});
+  ASSERT_EQ(::zmq_recv(du_tx, &dummy, 1, 0), 1);
+  ASSERT_EQ(::zmq_send(du_tx, du_sig.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+  ASSERT_EQ(::zmq_send(du_rx, &req, 1, 0), 1);
+  ASSERT_EQ(::zmq_recv(du_rx, rx_du.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+  ASSERT_EQ(::zmq_recv(ue_rx, rx_ue.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+  EXPECT_NEAR(rx_du[0].real(), 2.5f, 1e-4f);
+  EXPECT_NEAR(rx_ue[0].real(), 3.0f, 1e-4f);
+
+  for (int tick = 0; tick < 2; ++tick) {
+    ASSERT_EQ(::zmq_recv(du_tx, &dummy, 1, 0), 1);
+    ASSERT_EQ(::zmq_send(du_tx, du_sig.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+    ASSERT_EQ(::zmq_recv(ue_tx, &dummy, 1, 0), 1);
+    ASSERT_EQ(::zmq_send(ue_tx, ue_sig.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+    ASSERT_EQ(::zmq_send(du_rx, &req, 1, 0), 1);
+    ASSERT_EQ(::zmq_send(ue_rx, &req, 1, 0), 1);
+    ASSERT_EQ(::zmq_recv(du_rx, rx_du.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+    ASSERT_EQ(::zmq_recv(ue_rx, rx_ue.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+    EXPECT_NEAR(rx_du[0].real(), 2.5f, 1e-4f);
+    EXPECT_NEAR(rx_ue[0].real(), 3.0f, 1e-4f);
+  }
+
+  std::string st_final = send_tcp_cmd(broker.control_port(), R"({"cmd":"status"})");
+  EXPECT_NE(st_final.find(R"("name":"du","attached":true,"tx_blocks":8,"rx_blocks":8)"), std::string::npos)
+      << "status: " << st_final;
+  EXPECT_NE(st_final.find(R"("name":"ue","attached":true,"tx_blocks":3,"rx_blocks":3)"), std::string::npos)
+      << "status: " << st_final;
+
+  broker.stop();
+  for (void* s : {du_tx, ue_tx, du_rx, ue_rx}) {
+    ::zmq_close(s);
+  }
+  ::zmq_ctx_term(ctx);
+}

@@ -4,8 +4,8 @@
 
 | Phase | Req ID | 3GPP Spec | Unit Tests (L1) | Integration / ZMQ / OTA Tests (L2–L4) | PCAP Assertions (`tshark`) | Status |
 | :---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| P0 | `REQ-IAB-ASN1-001` | TS 38.331 | `test_asn1_msg` | — | — | **IMPLEMENTED** |
-| P0 | `REQ-IAB-SIM-001` | TS 38.401 | `zmq_rf_broker_test` | — | — | **IMPLEMENTED** |
+| P0 | `REQ-IAB-ASN1-001` | TS 38.331 | `test_asn1_msg` | `make ping-test (zmq-rf-broker 10.53.1.15)` | `phase0-baseline:f1ap.procedureCode==11` | **VERIFIED** |
+| P0 | `REQ-IAB-SIM-001` | TS 38.401 | `zmq_rf_broker_test` | `make ping-test (zmq-rf-broker 10.53.1.15)`, `ZmqRfBrokerIntegrationTest.UnattachedRxPeerPreservesAttachedTxRxParity` | `phase0-baseline:ngap.procedureCode==21`, `phase0-baseline:f1ap.procedureCode==1` | **VERIFIED** |
 | P1 | `REQ-IAB-BAP-001` | TS 38.340 | — | — | — | **PLANNED** |
 | P1 | `REQ-IAB-BAP-002` | TS 38.340 | — | — | — | **PLANNED** |
 | P1 | `REQ-IAB-BAP-003` | TS 38.340 | — | — | — | **PLANNED** |

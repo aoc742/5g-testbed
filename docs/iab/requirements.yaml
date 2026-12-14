@@ -19,7 +19,7 @@ requirements:
     title: Duranta UE Rel-18.8.0 NR RRC ASN.1 alignment with OCUDU
     description: Upgrade Duranta NR RRC ASN.1 grammar to v18.8.0 matching OCUDU v18.8.0 bit-for-bit, exposing Rel-16/17/18 IAB and mIAB IEs.
     components: [duranta-ue]
-    status: IMPLEMENTED
+    status: VERIFIED
     code_refs:
       - src/openairinterface5g/openair2/RRC/NR/MESSAGES/CMakeLists.txt
       - src/openairinterface5g/openair2/RRC/NR/MESSAGES/ASN.1/nr-rrc-18.8.0.asn1
@@ -28,8 +28,10 @@ requirements:
       - src/openairinterface5g/doc/iab/rel18_asn1_upgrade.md
     unit_tests:
       - test_asn1_msg
-    integration_tests: []
-    pcap_assertions: []
+    integration_tests:
+      - "make ping-test (zmq-rf-broker 10.53.1.15)"
+    pcap_assertions:
+      - "phase0-baseline:f1ap.procedureCode==11"
 
   - id: REQ-IAB-SIM-001
     release: Rel-16
@@ -39,7 +41,7 @@ requirements:
     title: Multi-Node ZMQ Virtual RF Broker for dynamic topology & mobility testing
     description: Support N DUs x M UEs/MTs with runtime-adjustable per-link attenuation and propagation delay so IAB-MTs dynamically discover, attach, chain, and migrate across arbitrary DUs.
     components: [workspace]
-    status: IMPLEMENTED
+    status: VERIFIED
     code_refs:
       - tools/zmq-rf-broker/src/channel_matrix.cpp
       - tools/zmq-rf-broker/src/control_server.cpp
@@ -49,8 +51,12 @@ requirements:
       - docker-compose.yml
     unit_tests:
       - zmq_rf_broker_test
-    integration_tests: []
-    pcap_assertions: []
+    integration_tests:
+      - "make ping-test (zmq-rf-broker 10.53.1.15)"
+      - ZmqRfBrokerIntegrationTest.UnattachedRxPeerPreservesAttachedTxRxParity
+    pcap_assertions:
+      - "phase0-baseline:ngap.procedureCode==21"
+      - "phase0-baseline:f1ap.procedureCode==1"
 
   # ============================================================================
   # Phase 1: Core BAP Sublayer (TS 38.340)

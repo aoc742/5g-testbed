@@ -15,7 +15,7 @@ namespace iab::rf_broker {
 namespace {
 
 constexpr size_t   MAX_ZMQ_RECV_SAMPLES = 300000;
-constexpr uint64_t DETACH_IDLE_POLLS    = 100; // ~2 seconds at 20 ms timeout
+constexpr uint64_t DETACH_IDLE_POLLS    = 200; // ~4 seconds at 20 ms timeout
 
 std::vector<std::string> extract_node_names(const std::vector<node_config>& nodes)
 {
@@ -202,8 +202,10 @@ void zmq_rf_broker::poll_tx_inputs(size_t idx)
     if (nsamps > 0) {
       const auto* ptr = static_cast<const cf_t*>(::zmq_msg_data(&msg));
       rt.tx_fifo.insert(rt.tx_fifo.end(), ptr, ptr + nsamps);
-      rt.attached.store(true);
       rt.idle_polls = 0;
+      if (rt.tx_fifo.size() >= cfg_.block_samples) {
+        rt.attached.store(true);
+      }
     }
     ::zmq_msg_close(&msg);
     rt.tx_req_in_flt = false;
@@ -265,28 +267,28 @@ void zmq_rf_broker::run_mixer_loop()
         if (nodes_[i]->tx_fifo.size() < block) {
           all_attached_tx_have_block = false;
         }
-        if (!nodes_[i]->rx_req_pending) {
+        if (nodes_[i]->rx_req_pending) {
+          ++attached_rx_ready;
+        } else {
           all_attached_rx_have_req = false;
         }
       }
-      if (nodes_[i]->rx_req_pending) {
-        ++attached_rx_ready;
-      }
     }
 
-    // Require at least 1 active TX node and 1 pending RX request, and require all attached
-    // nodes to be ready so nobody drifts ahead in ZMQ virtual time.
-    // Exception: if a peer just started its RX before its first TX arrives (common during UE
-    // initial cell search before first PRACH TX!), allow mixing as soon as at least 1 TX
-    // node (e.g. DU) has a full block AND all attached TX nodes have a full block!
-    const bool can_step = (attached_tx_count > 0) && (attached_rx_ready > 0) && all_attached_tx_have_block &&
-                          (all_attached_rx_have_req || attached_rx_ready >= attached_tx_count);
+    // Require at least 1 active attached node and require all attached nodes to have both
+    // a full TX block and a pending RX request so nobody drifts ahead in ZMQ virtual time.
+    // Unattached peers keep their RX request latched without receiving premature RX ticks,
+    // preserving exact 1:1 TX/RX phase alignment when they first attach.
+    const bool can_step = (attached_tx_count > 0) && (attached_rx_ready > 0) &&
+                          all_attached_tx_have_block && all_attached_rx_have_req;
 
     if (!can_step) {
       // Wait briefly on ZMQ sockets to avoid busy-spinning.
       for (size_t i = 0; i < n; ++i) {
-        poll_items[2 * i]     = {nodes_[i]->tx_req_sock, 0, ZMQ_POLLIN, 0};
-        poll_items[2 * i + 1] = {nodes_[i]->rx_rep_sock, 0, static_cast<short>(nodes_[i]->rx_req_pending ? 0 : ZMQ_POLLIN), 0};
+        const short tx_ev = (nodes_[i]->tx_fifo.size() < cfg_.block_samples * 4) ? ZMQ_POLLIN : 0;
+        const short rx_ev = nodes_[i]->rx_req_pending ? 0 : ZMQ_POLLIN;
+        poll_items[2 * i]     = {nodes_[i]->tx_req_sock, 0, tx_ev, 0};
+        poll_items[2 * i + 1] = {nodes_[i]->rx_rep_sock, 0, rx_ev, 0};
       }
       int rc = ::zmq_poll(poll_items.data(), static_cast<int>(poll_items.size()), cfg_.poll_timeout_ms);
       if (rc == 0) {
@@ -315,16 +317,16 @@ void zmq_rf_broker::run_mixer_loop()
       } else {
         tx_ptrs[i] = nullptr;
       }
-      rx_ptrs[i] = nodes_[i]->rx_req_pending ? rx_scratch[i].data() : nullptr;
+      rx_ptrs[i] = (nodes_[i]->attached.load() && nodes_[i]->rx_req_pending) ? rx_scratch[i].data() : nullptr;
     }
 
     // 4. Mix all TX -> RX links according to live attenuation/delay/mute matrix.
     matrix_.mix_block(tx_ptrs, rx_ptrs, block);
 
-    // 5. Reply to every RX node that had a pending REQ.
+    // 5. Reply to every attached RX node that had a pending REQ.
     const size_t nbytes = block * sizeof(cf_t);
     for (size_t i = 0; i < n; ++i) {
-      if (nodes_[i]->rx_req_pending) {
+      if (nodes_[i]->attached.load() && nodes_[i]->rx_req_pending) {
         int sent = ::zmq_send(nodes_[i]->rx_rep_sock, rx_scratch[i].data(), nbytes, 0);
         if (sent == static_cast<int>(nbytes)) {
           nodes_[i]->rx_blocks.fetch_add(1);
