@@ -106,19 +106,50 @@ services:
     container_name: ocudu-du
     hostname: ocudu-du
     depends_on:
-      - ocudu-cu-cp
-      - ocudu-cu-up
+      ocudu-cu-cp:
+        condition: service_started
+      ocudu-cu-up:
+        condition: service_started
+      zmq-rf-broker:
+        condition: service_healthy
     environment:
       RUN_MODE: ${RUN_MODE:-dev}
       BUILD_JOBS: ${BUILD_JOBS:-6}
       CCACHE_DIR: /ccache
       OCUDU_ROLE: du
-      OCUDU_CONFIG: /configs/du_zmq.yml
+      OCUDU_CONFIG: ${DU_CONFIG:-/configs/du_zmq_broker.yml}
     networks:
       ran_net:
         ipv4_address: 10.53.1.12
       f1u_net:
         ipv4_address: 10.53.2.12
+
+  zmq-rf-broker:
+    image: ocudu-dev:ubuntu24.04
+    container_name: zmq-rf-broker
+    hostname: zmq-rf-broker
+    volumes:
+      - ./tools/zmq-rf-broker:/tools/zmq-rf-broker:ro
+      - ./configs/broker:/configs/broker:ro
+      - broker-build:/workspace/broker-build
+    entrypoint:
+      - bash
+      - -lc
+      - >-
+        set -e;
+        if [ ! -x /workspace/broker-build/zmq-rf-broker ] || [ -n "$$(find /tools/zmq-rf-broker/src /tools/zmq-rf-broker/CMakeLists.txt -newer /workspace/broker-build/zmq-rf-broker -print -quit 2>/dev/null)" ]; then
+          cmake -S /tools/zmq-rf-broker -B /workspace/broker-build -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF &&
+          cmake --build /workspace/broker-build --target zmq-rf-broker -j$${BUILD_JOBS:-6};
+        fi;
+        exec /workspace/broker-build/zmq-rf-broker --config /configs/broker/baseline_1du_1ue.conf
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.15
+    healthcheck:
+      test: ["CMD-SHELL", "ss -ltn | grep -q ':5555'"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
 
   duranta-ue:
     build:
@@ -130,7 +161,10 @@ services:
     tty: true
     stdin_open: true
     depends_on:
-      - ocudu-du
+      ocudu-du:
+        condition: service_started
+      zmq-rf-broker:
+        condition: service_healthy
     cap_add:
       - NET_ADMIN
       - SYS_NICE
@@ -143,7 +177,7 @@ services:
       RUN_MODE: ${RUN_MODE:-dev}
       BUILD_JOBS: ${BUILD_JOBS:-6}
       CCACHE_DIR: /ccache
-      UE_CONFIG: /configs/ue_zmq.conf
+      UE_CONFIG: ${UE_CONFIG:-/configs/ue_zmq_broker.conf}
     volumes:
       - ./src/openairinterface5g:/workspace/openairinterface5g
       - ./configs/duranta:/configs:ro
@@ -177,3 +211,4 @@ volumes:
   ocudu-ccache:
   duranta-build:
   duranta-ccache:
+  broker-build:

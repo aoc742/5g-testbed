@@ -3,7 +3,7 @@ COMPOSE := docker compose
 
 .PHONY: help env clone images up down ps check-sctp \
         build-ocudu build-duranta build-all \
-        test-ocudu test-duranta test-broker test-all verify-traceability \
+        test-ocudu test-duranta test-broker test-all verify-traceability verify-pcap \
         run-cu-cp run-cu-up run-du run-ue \
         logs-core ping-test \
         shell-core shell-cu-cp shell-cu-up shell-du shell-ue
@@ -13,6 +13,7 @@ OCUDU_TEST_TARGETS ?= asn1_rrc_nr_test asn1_f1ap_test asn1_ngap_test asn1_e1ap_t
 OCUDU_TEST_REGEX ?= asn1_rrc_nr|asn1_f1ap|asn1_ngap|asn1_e1ap
 DURANTA_TEST_TARGETS ?= test_asn1_msg test_nr_rlc_am_entity test_ring_buffer
 DURANTA_TEST_REGEX ?= test_asn1_msg|test_nr_rlc_am_entity|test_ring_buffer
+PROFILE ?= phase0-baseline
 
 help:
 	@echo "OCUDU (CU-CP/CU-UP/DU) + Duranta UE + Open5GS Dev Workspace"
@@ -84,6 +85,19 @@ test-broker:
 verify-traceability:
 	python3 scripts/verify_traceability.py --check
 	python3 scripts/verify_iab_pcap.py --self-test
+
+verify-pcap:
+	@if command -v tshark >/dev/null 2>&1; then \
+		python3 scripts/verify_iab_pcap.py --profile $(PROFILE) --pcap-dir ./pcaps; \
+	else \
+		if ! docker image inspect iab-tshark-tools:ubuntu24.04 >/dev/null 2>&1; then \
+			printf '%s\n' \
+				'FROM ubuntu:24.04' \
+				'RUN DEBIAN_FRONTEND=noninteractive apt-get update && apt-get install -y --no-install-recommends tshark python3 && rm -rf /var/lib/apt/lists/*' \
+				| docker build -t iab-tshark-tools:ubuntu24.04 - ; \
+		fi; \
+		docker run --rm -v $(CURDIR):/work -w /work iab-tshark-tools:ubuntu24.04 python3 scripts/verify_iab_pcap.py --profile $(PROFILE) --pcap-dir ./pcaps; \
+	fi
 
 test-all: verify-traceability test-broker test-ocudu test-duranta
 

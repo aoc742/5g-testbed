@@ -181,24 +181,59 @@ TEST(ZmqRfBrokerIntegrationTest, DynamicTwoParentSwitchAndLinkCutOverLiveZmq)
   ASSERT_EQ(::zmq_connect(du_b_rx, "tcp://127.0.0.1:15612"), 0);
   ASSERT_EQ(::zmq_connect(mt_1_rx, "tcp://127.0.0.1:15613"), 0);
 
+  // Separate initial attach from lockstep stepping so all 3 nodes are attached
+  // before the first measured mixing tick.
+  {
+    std::vector<cf_t> warmup_tx(64, cf_t{0.0f, 0.0f});
+    uint8_t           dummy = 0;
+    for (void* s : {du_a_tx, du_b_tx, mt_1_tx}) {
+      ASSERT_EQ(::zmq_recv(s, &dummy, 1, 0), 1);
+      ASSERT_EQ(::zmq_send(s, warmup_tx.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+    }
+  }
+
+  bool all_attached = false;
+  for (int attempt = 0; attempt < 200; ++attempt) {
+    std::string st = send_tcp_cmd(broker.control_port(), R"({"cmd":"status"})");
+    if (st.find(R"("name":"du_a","attached":true)") != std::string::npos &&
+        st.find(R"("name":"du_b","attached":true)") != std::string::npos &&
+        st.find(R"("name":"mt_1","attached":true)") != std::string::npos) {
+      all_attached = true;
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  ASSERT_TRUE(all_attached);
+
+  {
+    uint8_t           req = 0;
+    std::vector<cf_t> warmup_rx(64);
+    for (void* s : {du_a_rx, du_b_rx, mt_1_rx}) {
+      ASSERT_EQ(::zmq_send(s, &req, 1, 0), 1);
+    }
+    for (void* s : {du_a_rx, du_b_rx, mt_1_rx}) {
+      ASSERT_EQ(::zmq_recv(s, warmup_rx.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+    }
+  }
+
   // Helper: perform one lockstep exchange across all 3 nodes.
   auto step_once = [&](cf_t sig_a, cf_t sig_b, cf_t sig_mt) -> std::vector<cf_t> {
     std::vector<cf_t> buf_a(64, sig_a), buf_b(64, sig_b), buf_mt(64, sig_mt);
-    uint8_t           req = 0;
+    uint8_t           req   = 0;
+    uint8_t           dummy = 0;
 
-    // Send RX requests to broker from all 3 nodes.
-    EXPECT_EQ(::zmq_send(du_a_rx, &req, 1, 0), 1);
-    EXPECT_EQ(::zmq_send(du_b_rx, &req, 1, 0), 1);
-    EXPECT_EQ(::zmq_send(mt_1_rx, &req, 1, 0), 1);
-
-    // Answer broker's TX pull requests from all 3 nodes.
-    uint8_t dummy = 0;
+    // Answer broker's TX pull requests from all 3 nodes before sending RX requests.
     EXPECT_EQ(::zmq_recv(du_a_tx, &dummy, 1, 0), 1);
     EXPECT_EQ(::zmq_send(du_a_tx, buf_a.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
     EXPECT_EQ(::zmq_recv(du_b_tx, &dummy, 1, 0), 1);
     EXPECT_EQ(::zmq_send(du_b_tx, buf_b.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
     EXPECT_EQ(::zmq_recv(mt_1_tx, &dummy, 1, 0), 1);
     EXPECT_EQ(::zmq_send(mt_1_tx, buf_mt.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+
+    // Send RX requests to broker from all 3 nodes.
+    EXPECT_EQ(::zmq_send(du_a_rx, &req, 1, 0), 1);
+    EXPECT_EQ(::zmq_send(du_b_rx, &req, 1, 0), 1);
+    EXPECT_EQ(::zmq_send(mt_1_rx, &req, 1, 0), 1);
 
     // Receive mixed RX frames.
     std::vector<cf_t> rx_a(64), rx_b(64), rx_mt(64);

@@ -19,9 +19,15 @@ requirements:
     title: Duranta UE Rel-18.8.0 NR RRC ASN.1 alignment with OCUDU
     description: Upgrade Duranta NR RRC ASN.1 grammar to v18.8.0 matching OCUDU v18.8.0 bit-for-bit, exposing Rel-16/17/18 IAB and mIAB IEs.
     components: [duranta-ue]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
+    status: IMPLEMENTED
+    code_refs:
+      - src/openairinterface5g/openair2/RRC/NR/MESSAGES/CMakeLists.txt
+      - src/openairinterface5g/openair2/RRC/NR/MESSAGES/ASN.1/nr-rrc-18.8.0.asn1
+      - src/openairinterface5g/openair2/RRC/NR/MESSAGES/ASN.1/nr-rrc-18.8.0.cmake
+      - src/openairinterface5g/openair2/RRC/NR_UE/rrc_sl_preconfig.c
+      - src/openairinterface5g/doc/iab/rel18_asn1_upgrade.md
+    unit_tests:
+      - test_asn1_msg
     integration_tests: []
     pcap_assertions: []
 
@@ -39,6 +45,8 @@ requirements:
       - tools/zmq-rf-broker/src/control_server.cpp
       - tools/zmq-rf-broker/src/broker.cpp
       - tools/zmq-rf-broker/src/main.cpp
+      - tools/zmq-rf-broker/tests/zmq_rf_broker_test.cpp
+      - docker-compose.yml
     unit_tests:
       - zmq_rf_broker_test
     integration_tests: []
