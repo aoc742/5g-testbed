@@ -67,11 +67,21 @@ requirements:
     spec: TS 38.340
     clauses: ["§6.1", "§6.2.2"]
     title: BAP Data PDU format and pack/unpack codec
-    description: Encode/decode 2-byte BAP Data PDU header (D/C=1, R=3b, Destination BAP Address=10b, Path ID=10b) byte-identically in OCUDU and Duranta with zero hot-path heap allocation.
+    description: Encode/decode 3-byte BAP Data PDU header (D/C=1, R=3b, Destination BAP Address=10b, Path ID=10b) byte-identically in OCUDU and Duranta with zero hot-path heap allocation.
     components: [odu, duranta-ue]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
+    status: IMPLEMENTED
+    code_refs:
+      - src/ocudu/include/ocudu/bap/bap_types.h
+      - src/ocudu/include/ocudu/bap/bap_pdu.h
+      - src/ocudu/lib/bap/bap_pdu.cpp
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_types.h
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_pdu.h
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_pdu.c
+      - docs/iab/test_vectors/bap_pdus.json
+      - docs/iab/architecture/02_bap_protocol_design.md
+    unit_tests:
+      - bap_test
+      - test_nr_bap
     integration_tests: []
     pcap_assertions: []
 
@@ -83,9 +93,16 @@ requirements:
     title: BAP Control PDU formats (Flow Control, Polling, BH RLF Ind/Recovery)
     description: "Encode/decode all TS 38.340 BAP Control PDUs (D/C=0): Flow Control Feedback per BH-RLC channel, Flow Control Feedback per BAP Routing ID, Flow Control Polling, BH RLF Indication, and Rel-17 BH RLF Recovery Indication."
     components: [odu, duranta-ue]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
+    status: IMPLEMENTED
+    code_refs:
+      - src/ocudu/include/ocudu/bap/bap_pdu.h
+      - src/ocudu/lib/bap/bap_pdu.cpp
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_pdu.h
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_pdu.c
+      - docs/iab/test_vectors/bap_pdus.json
+    unit_tests:
+      - bap_test
+      - test_nr_bap
     integration_tests: []
     pcap_assertions: []
 
@@ -97,9 +114,16 @@ requirements:
     title: Dynamic BAP Routing Table lookup, delivery vs forwarding, and local rerouting
     description: Route BAP PDUs by (Destination BAP Address, Path ID) to next-hop BAP address; locally deliver when Dest == local BAP address; perform local fast rerouting to alternate Path ID on BH RLF or congestion.
     components: [odu, duranta-ue]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
+    status: IMPLEMENTED
+    code_refs:
+      - src/ocudu/include/ocudu/bap/bap_routing_table.h
+      - src/ocudu/lib/bap/bap_routing_table.cpp
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_routing.h
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_routing.c
+      - src/ocudu/docs/iab/bap_sublayer.md
+    unit_tests:
+      - bap_test
+      - test_nr_bap
     integration_tests: []
     pcap_assertions: []
 
@@ -111,9 +135,18 @@ requirements:
     title: UL/DL Traffic-to-BH-RLC and Transit BH-RLC Channel Mapping
     description: Classify IPv4/IPv6 destination IP, DSCP (6-bit), and IPv6 Flow Label (20-bit) to (BAP Routing ID, egress BH-RLC channel), with default UL routing fallback and transit ingress-to-egress BH-RLC mapping.
     components: [odu, duranta-ue]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
+    status: IMPLEMENTED
+    code_refs:
+      - src/ocudu/include/ocudu/bap/bap_mapping.h
+      - src/ocudu/lib/bap/bap_mapping.cpp
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_mapping.h
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_mapping.c
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_tun.h
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_tun.c
+      - src/openairinterface5g/doc/iab/nr_bap_sublayer.md
+    unit_tests:
+      - bap_test
+      - test_nr_bap
     integration_tests: []
     pcap_assertions: []
 
@@ -125,9 +158,16 @@ requirements:
     title: Rel-17 BAP Header Rewriting
     description: Rewrite (Destination BAP Address, Path ID) in-flight according to CU-configured rewriting entries for inter-donor migration and multi-path routing.
     components: [odu, duranta-ue]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
+    status: IMPLEMENTED
+    code_refs:
+      - src/ocudu/include/ocudu/bap/bap_routing_table.h
+      - src/ocudu/lib/bap/bap_routing_table.cpp
+      - src/ocudu/lib/bap/bap_pdu.cpp
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_routing.c
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_pdu.c
+    unit_tests:
+      - bap_test
+      - test_nr_bap
     integration_tests: []
     pcap_assertions: []
 
@@ -139,9 +179,17 @@ requirements:
     title: BAP Flow Control and BH RLF Detection/Indication/Recovery state machines
     description: Generate and process Flow Control Feedback (buffer size & available buffer), respond to Flow Control Polling, and emit/propagate BH RLF Indication and BH RLF Recovery Indication.
     components: [odu, duranta-ue]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
+    status: IMPLEMENTED
+    code_refs:
+      - src/ocudu/include/ocudu/bap/bap_entity.h
+      - src/ocudu/lib/bap/bap_entity.cpp
+      - src/ocudu/include/ocudu/bap/bap_pcap.h
+      - src/ocudu/lib/bap/bap_pcap.cpp
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_entity.h
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_entity.c
+    unit_tests:
+      - bap_test
+      - test_nr_bap
     integration_tests: []
     pcap_assertions: []
 

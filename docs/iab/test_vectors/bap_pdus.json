@@ -1,0 +1,227 @@
+{
+  "schema_version": 1,
+  "spec": "3GPP TS 38.340 §6.2",
+  "description": "Authoritative cross-repo golden and negative test vectors for OCUDU (ocudu_bap) and Duranta (nr_bap).",
+  "vectors": [
+    {
+      "name": "data_zero_addr_zero_path",
+      "kind": "data",
+      "clause": "TS 38.340 §6.2.2",
+      "hex": "800000",
+      "bap_addr": 0,
+      "path_id": 0,
+      "payload_hex": "",
+      "rx_only": false,
+      "expected_status": "ok"
+    },
+    {
+      "name": "data_addr_10_path_3_ipv4_ping",
+      "kind": "data",
+      "clause": "TS 38.340 §6.2.2",
+      "hex": "80280345b8001400010000401100000a3501140a35010b",
+      "bap_addr": 10,
+      "path_id": 3,
+      "payload_hex": "45b8001400010000401100000a3501140a35010b",
+      "rx_only": false,
+      "expected_status": "ok"
+    },
+    {
+      "name": "data_max_addr_max_path",
+      "kind": "data",
+      "clause": "TS 38.340 §6.2.2",
+      "hex": "8fffffdeadbeef",
+      "bap_addr": 1023,
+      "path_id": 1023,
+      "payload_hex": "deadbeef",
+      "rx_only": false,
+      "expected_status": "ok"
+    },
+    {
+      "name": "data_reserved_bits_set_rx",
+      "kind": "data",
+      "clause": "TS 38.340 §6.2.2",
+      "hex": "f02803cafe",
+      "canonical_hex": "802803cafe",
+      "bap_addr": 10,
+      "path_id": 3,
+      "payload_hex": "cafe",
+      "rx_only": true,
+      "expected_status": "ok"
+    },
+    {
+      "name": "ctrl_fc_per_bh_rlc_ch_single",
+      "kind": "control",
+      "clause": "TS 38.340 §6.2.3",
+      "pdu_type": 0,
+      "hex": "000102001000",
+      "entries": [
+        {
+          "bh_rlc_ch_id": 258,
+          "avail_buf_size_kb": 4096
+        }
+      ],
+      "rx_only": false,
+      "expected_status": "ok"
+    },
+    {
+      "name": "ctrl_fc_per_bh_rlc_ch_multi",
+      "kind": "control",
+      "clause": "TS 38.340 §6.2.3",
+      "pdu_type": 0,
+      "hex": "000001000000ffffffffff",
+      "entries": [
+        {
+          "bh_rlc_ch_id": 1,
+          "avail_buf_size_kb": 0
+        },
+        {
+          "bh_rlc_ch_id": 65535,
+          "avail_buf_size_kb": 16777215
+        }
+      ],
+      "rx_only": false,
+      "expected_status": "ok"
+    },
+    {
+      "name": "ctrl_fc_per_routing_id_multi",
+      "kind": "control",
+      "clause": "TS 38.340 §6.2.4",
+      "pdu_type": 1,
+      "hex": "080028030002000fffffffffff",
+      "entries": [
+        {
+          "bap_addr": 10,
+          "path_id": 3,
+          "avail_buf_size_kb": 512
+        },
+        {
+          "bap_addr": 1023,
+          "path_id": 1023,
+          "avail_buf_size_kb": 16777215
+        }
+      ],
+      "rx_only": false,
+      "expected_status": "ok"
+    },
+    {
+      "name": "ctrl_fc_polling",
+      "kind": "control",
+      "clause": "TS 38.340 §6.2.5",
+      "pdu_type": 2,
+      "hex": "10",
+      "entries": [],
+      "rx_only": false,
+      "expected_status": "ok"
+    },
+    {
+      "name": "ctrl_bh_rlf_indication",
+      "kind": "control",
+      "clause": "TS 38.340 §6.2.6",
+      "pdu_type": 3,
+      "hex": "18",
+      "entries": [],
+      "rx_only": false,
+      "expected_status": "ok"
+    },
+    {
+      "name": "ctrl_bh_rlf_recovery_indication",
+      "kind": "control",
+      "clause": "TS 38.340 §6.2.7 (Rel-17)",
+      "pdu_type": 4,
+      "hex": "20",
+      "entries": [],
+      "rx_only": false,
+      "expected_status": "ok"
+    },
+    {
+      "name": "ctrl_reserved_type_15",
+      "kind": "control",
+      "clause": "TS 38.340 §6.2.1",
+      "pdu_type": 15,
+      "hex": "78aabb",
+      "entries": [],
+      "rx_only": true,
+      "expected_status": "reserved_pdu_type"
+    },
+    {
+      "name": "ctrl_fc_per_routing_id_reserved_bits_rx",
+      "kind": "control",
+      "clause": "TS 38.340 §6.2.4",
+      "pdu_type": 1,
+      "hex": "0f102803000200",
+      "canonical_hex": "08002803000200",
+      "entries": [
+        {
+          "bap_addr": 10,
+          "path_id": 3,
+          "avail_buf_size_kb": 512
+        }
+      ],
+      "rx_only": true,
+      "required_in_repos": false,
+      "expected_status": "ok"
+    }
+  ],
+  "negative_vectors": [
+    {
+      "name": "malformed_empty",
+      "pdu_kind": "any",
+      "hex": "",
+      "expected_error": "empty_pdu"
+    },
+    {
+      "name": "malformed_data_1b",
+      "pdu_kind": "data",
+      "hex": "80",
+      "expected_error": "truncated_header"
+    },
+    {
+      "name": "malformed_data_2b",
+      "pdu_kind": "data",
+      "hex": "8000",
+      "expected_error": "truncated_header"
+    },
+    {
+      "name": "malformed_ctrl_fc_ch_hdr_only",
+      "pdu_kind": "control",
+      "hex": "00",
+      "expected_error": "malformed_length"
+    },
+    {
+      "name": "malformed_ctrl_fc_ch_partial_entry",
+      "pdu_kind": "control",
+      "hex": "000102",
+      "expected_error": "malformed_length"
+    },
+    {
+      "name": "malformed_ctrl_fc_route_hdr_only",
+      "pdu_kind": "control",
+      "hex": "08",
+      "expected_error": "malformed_length"
+    },
+    {
+      "name": "malformed_ctrl_fc_route_partial_entry",
+      "pdu_kind": "control",
+      "hex": "080028",
+      "expected_error": "malformed_length"
+    },
+    {
+      "name": "malformed_ctrl_fc_polling_extra_byte",
+      "pdu_kind": "control",
+      "hex": "10ff",
+      "expected_error": "malformed_length"
+    },
+    {
+      "name": "malformed_ctrl_rlf_ind_extra_byte",
+      "pdu_kind": "control",
+      "hex": "18ff",
+      "expected_error": "malformed_length"
+    },
+    {
+      "name": "malformed_ctrl_rlf_rec_extra_byte",
+      "pdu_kind": "control",
+      "hex": "2000",
+      "expected_error": "malformed_length"
+    }
+  ]
+}

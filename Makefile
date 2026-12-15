@@ -9,10 +9,10 @@ COMPOSE := docker compose
         shell-core shell-cu-cp shell-cu-up shell-du shell-ue
 
 BUILD_JOBS ?= 6
-OCUDU_TEST_TARGETS ?= asn1_rrc_nr_test asn1_f1ap_test asn1_ngap_test asn1_e1ap_test
-OCUDU_TEST_REGEX ?= asn1_rrc_nr|asn1_f1ap|asn1_ngap|asn1_e1ap
-DURANTA_TEST_TARGETS ?= test_asn1_msg test_nr_rlc_am_entity test_ring_buffer
-DURANTA_TEST_REGEX ?= test_asn1_msg|test_nr_rlc_am_entity|test_ring_buffer
+OCUDU_TEST_TARGETS ?= asn1_rrc_nr_test asn1_f1ap_test asn1_ngap_test asn1_e1ap_test bap_test
+OCUDU_TEST_REGEX ?= asn1_rrc_nr|asn1_f1ap|asn1_ngap|asn1_e1ap|bap_test
+DURANTA_TEST_TARGETS ?= test_asn1_msg test_nr_rlc_am_entity test_ring_buffer test_nr_bap
+DURANTA_TEST_REGEX ?= test_asn1_msg|test_nr_rlc_am_entity|test_ring_buffer|test_nr_bap
 PROFILE ?= phase0-baseline
 
 help:
@@ -85,6 +85,7 @@ test-broker:
 verify-traceability:
 	python3 scripts/verify_traceability.py --check
 	python3 scripts/verify_iab_pcap.py --self-test
+	python3 scripts/verify_bap_vectors.py --check
 
 verify-pcap:
 	@if command -v tshark >/dev/null 2>&1; then \
