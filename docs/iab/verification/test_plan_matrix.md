@@ -12,10 +12,10 @@
 | P1 | `REQ-IAB-BAP-004` | TS 38.340 | `bap_test`, `test_nr_bap` | — | — | **IMPLEMENTED** |
 | P1 | `REQ-IAB-BAP-005` | TS 38.340 | `bap_test`, `test_nr_bap` | — | — | **IMPLEMENTED** |
 | P1 | `REQ-IAB-BAP-006` | TS 38.340 | `bap_test`, `test_nr_bap` | — | — | **IMPLEMENTED** |
-| P2 | `REQ-IAB-MAC-001` | TS 38.321 | — | — | — | **PLANNED** |
-| P2 | `REQ-IAB-MAC-002` | TS 38.321 | — | — | — | **PLANNED** |
-| P2 | `REQ-IAB-MAC-003` | TS 38.321 | — | — | — | **PLANNED** |
-| P2 | `REQ-IAB-RLC-001` | TS 38.322 | — | — | — | **PLANNED** |
+| P2 | `REQ-IAB-MAC-001` | TS 38.321 | `mac_test`, `scheduler_test`, `test_nr_mac_iab_ce`, `test_nr_ue_ra_procedures` | — | — | **IMPLEMENTED** |
+| P2 | `REQ-IAB-MAC-002` | TS 38.321 | `mac_test`, `scheduler_test`, `test_nr_mac_iab_ce`, `test_nr_ue_ra_procedures` | — | — | **IMPLEMENTED** |
+| P2 | `REQ-IAB-MAC-003` | TS 38.321 | `mac_test`, `test_nr_mac_iab_ce` | — | — | **IMPLEMENTED** |
+| P2 | `REQ-IAB-RLC-001` | TS 38.322 | `du_bearer_test`, `test_nr_bh_rlc_bap` | — | — | **IMPLEMENTED** |
 | P3 | `REQ-IAB-E1AP-001` | TS 38.463 | — | — | — | **PLANNED** |
 | P3 | `REQ-IAB-F1AP-001` | TS 38.473 | — | — | — | **PLANNED** |
 | P3 | `REQ-IAB-NAS-001` | TS 23.501 | — | — | — | **PLANNED** |

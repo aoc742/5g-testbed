@@ -204,9 +204,26 @@ requirements:
     title: MAC 1-octet (LCID 34) and 2-octet (LCID 33) eLCID subheader mux/demux
     description: Support 2-octet eLCIDs (320..65855) for BH-RLC channels (4-byte F=0 and 5-byte F=1 MAC subheaders) and 1-octet eLCIDs (224..319) for IAB MAC CEs in both OCUDU DU and Duranta UE MAC without regressing legacy LCIDs 0..32.
     components: [odu, duranta-ue]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
+    status: IMPLEMENTED
+    code_refs:
+      - src/ocudu/include/ocudu/ran/logical_channel/lcid.h
+      - src/ocudu/include/ocudu/ran/logical_channel/lcid_dl_sch.h
+      - src/ocudu/include/ocudu/ran/logical_channel/lcid_ul_sch.h
+      - src/ocudu/include/ocudu/mac/mac_pdu_format.h
+      - src/ocudu/lib/mac/mac_dl/dl_sch_pdu_assembler.cpp
+      - src/ocudu/lib/mac/mac_ul/mac_ul_sch_pdu.cpp
+      - src/ocudu/lib/mac/mac_ul/pdu_rx_handler.cpp
+      - src/openairinterface5g/openair2/LAYER2/NR_MAC_COMMON/nr_mac.h
+      - src/openairinterface5g/openair2/LAYER2/NR_MAC_COMMON/nr_mac_iab_ce.h
+      - src/openairinterface5g/openair2/LAYER2/NR_MAC_COMMON/nr_mac_iab_ce.c
+      - src/openairinterface5g/openair2/LAYER2/NR_MAC_UE/nr_ue_scheduler.c
+      - src/openairinterface5g/openair2/LAYER2/NR_MAC_UE/nr_ue_procedures.c
+      - docs/iab/test_vectors/mac_elcid_ces.json
+    unit_tests:
+      - mac_test
+      - scheduler_test
+      - test_nr_mac_iab_ce
+      - test_nr_ue_ra_procedures
     integration_tests: []
     pcap_assertions: []
 
@@ -218,9 +235,21 @@ requirements:
     title: 16-bit BH-RLC AM Channel bearers wired directly to BAP
     description: Instantiate, modify, and release RLC AM entities keyed by 16-bit BH-RLC-ChannelID-r16 and eLCID, bypassing PDCP/SDAP and forwarding max-retx events and buffer occupancy directly to BAP/RRC.
     components: [odu, duranta-ue]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
+    status: IMPLEMENTED
+    code_refs:
+      - src/ocudu/lib/du/du_high/du_manager/du_ue/du_ue_adapters.h
+      - src/ocudu/lib/du/du_high/du_manager/du_ue/du_ue_adapters.cpp
+      - src/ocudu/lib/du/du_high/du_manager/du_ue/du_bearer.h
+      - src/ocudu/lib/du/du_high/du_manager/du_ue/du_bearer.cpp
+      - src/ocudu/lib/du/du_high/du_manager/du_ue/du_ue_bearer_manager.h
+      - src/ocudu/lib/du/du_high/du_manager/du_ue/du_ue_bearer_manager.cpp
+      - src/openairinterface5g/openair2/LAYER2/nr_rlc/nr_rlc_oai_api.h
+      - src/openairinterface5g/openair2/LAYER2/nr_rlc/nr_rlc_oai_api.c
+      - src/openairinterface5g/openair2/LAYER2/nr_rlc/nr_rlc_ue_manager.h
+      - src/openairinterface5g/openair2/LAYER2/nr_rlc/nr_rlc_ue_manager.c
+    unit_tests:
+      - du_bearer_test
+      - test_nr_bh_rlc_bap
     integration_tests: []
     pcap_assertions: []
 
@@ -230,11 +259,26 @@ requirements:
     spec: TS 38.321
     clauses: ["§5.4.5a", "§6.1.3.26", "§6.1.3.1"]
     title: Pre-emptive BSR MAC CE and Rel-17 Extended LCGs
-    description: Support Pre-emptive BSR MAC CE (UL 1-oct eLCID 313) triggered by child-link UL scheduling/BSR grants and Rel-17 256-LCG extension.
+    description: "Support UL Pre-emptive BSR (1-oct eLCID Index 319 / wire 0xFF), Extended Pre-emptive BSR (Index 313 / wire 0xF9), Extended Long BSR (Index 312 / wire 0xF8), and Extended Long Truncated BSR (Index 310 / wire 0xF6) MAC CEs (plus fixed 2-octet Extended Short/Truncated BSR 311/0xF7 and 309/0xF5 handling) with Rel-17 256-LCG extension."
     components: [odu, duranta-ue]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
+    status: IMPLEMENTED
+    code_refs:
+      - src/ocudu/include/ocudu/ran/logical_channel/bsr_format.h
+      - src/ocudu/include/ocudu/scheduler/config/logical_channel_group.h
+      - src/ocudu/include/ocudu/mac/iab_mac_ce.h
+      - src/ocudu/lib/mac/mac_ul/ul_bsr.h
+      - src/ocudu/lib/mac/mac_ul/ul_bsr.cpp
+      - src/ocudu/lib/mac/mac_ul/pdu_rx_handler.cpp
+      - src/ocudu/lib/scheduler/ue_context/logical_channel_system.cpp
+      - src/openairinterface5g/openair2/LAYER2/NR_MAC_COMMON/nr_mac_iab_ce.h
+      - src/openairinterface5g/openair2/LAYER2/NR_MAC_COMMON/nr_mac_iab_ce.c
+      - src/openairinterface5g/openair2/LAYER2/NR_MAC_UE/nr_ue_scheduler.c
+      - docs/iab/test_vectors/mac_elcid_ces.json
+    unit_tests:
+      - mac_test
+      - scheduler_test
+      - test_nr_mac_iab_ce
+      - test_nr_ue_ra_procedures
     integration_tests: []
     pcap_assertions: []
 
@@ -244,11 +288,23 @@ requirements:
     spec: TS 38.321
     clauses: ["§5.27", "§6.1.3.25", "§6.1.3.28", "§6.1.3.29"]
     title: IAB Timing Adjustment (T_delta) and Guard Symbols MAC CEs
-    description: Encode/decode and handle DL T_delta / Case-6 Timing Adjustment MAC CE (eLCID 254), UL Desired Guard Symbols MAC CE (eLCID 314), and DL Provided Guard Symbols MAC CE (eLCID 255).
+    description: "Encode/decode and handle DL Timing Adjustment (T_delta) MAC CE (1-oct eLCID Index 319 / wire 0xFF), DL Provided Guard Symbols MAC CE (Index 318 / wire 0xFE), and UL Desired Guard Symbols MAC CE (Index 318 / wire 0xFE)."
     components: [odu, duranta-ue]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
+    status: IMPLEMENTED
+    code_refs:
+      - src/ocudu/include/ocudu/mac/iab_mac_ce.h
+      - src/ocudu/include/ocudu/scheduler/result/pdsch_info.h
+      - src/ocudu/lib/mac/mac_dl/dl_sch_pdu_assembler.cpp
+      - src/ocudu/lib/mac/mac_ul/ul_bsr.h
+      - src/ocudu/lib/mac/mac_ul/ul_bsr.cpp
+      - src/ocudu/lib/mac/mac_ul/pdu_rx_handler.cpp
+      - src/openairinterface5g/openair2/LAYER2/NR_MAC_COMMON/nr_mac_iab_ce.h
+      - src/openairinterface5g/openair2/LAYER2/NR_MAC_COMMON/nr_mac_iab_ce.c
+      - src/openairinterface5g/openair2/LAYER2/NR_MAC_UE/nr_ue_procedures.c
+      - docs/iab/test_vectors/mac_elcid_ces.json
+    unit_tests:
+      - mac_test
+      - test_nr_mac_iab_ce
     integration_tests: []
     pcap_assertions: []
 

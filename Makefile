@@ -3,16 +3,16 @@ COMPOSE := docker compose
 
 .PHONY: help env clone images up down ps check-sctp \
         build-ocudu build-duranta build-all \
-        test-ocudu test-duranta test-broker test-all verify-traceability verify-pcap \
+        test-ocudu test-duranta test-broker test-all verify-traceability sync-traceability verify-pcap e2e-baseline \
         run-cu-cp run-cu-up run-du run-ue \
         logs-core ping-test \
         shell-core shell-cu-cp shell-cu-up shell-du shell-ue
 
 BUILD_JOBS ?= 6
-OCUDU_TEST_TARGETS ?= asn1_rrc_nr_test asn1_f1ap_test asn1_ngap_test asn1_e1ap_test bap_test
-OCUDU_TEST_REGEX ?= asn1_rrc_nr|asn1_f1ap|asn1_ngap|asn1_e1ap|bap_test
-DURANTA_TEST_TARGETS ?= test_asn1_msg test_nr_rlc_am_entity test_ring_buffer test_nr_bap
-DURANTA_TEST_REGEX ?= test_asn1_msg|test_nr_rlc_am_entity|test_ring_buffer|test_nr_bap
+OCUDU_TEST_TARGETS ?= asn1_rrc_nr_test asn1_f1ap_test asn1_ngap_test asn1_e1ap_test bap_test mac_test scheduler_test du_bearer_test
+OCUDU_TEST_REGEX ?= ^(asn1_rrc_nr_test|asn1_f1ap_test|asn1_ngap_test|asn1_e1ap_test|bap_test|iab_mac_elcid_test|dl_sch_pdu_assembler_test|mac_ul_pdu_test|mac_controller_test|du_bh_rlc_bearer_test|du_ue_bearer_manager_test|scheduler_iab_bh_lc_test)\.
+DURANTA_TEST_TARGETS ?= test_asn1_msg test_nr_rlc_am_entity test_ring_buffer test_nr_bap test_nr_mac_iab_ce test_nr_bh_rlc_bap test_nr_ue_ra_procedures
+DURANTA_TEST_REGEX ?= test_asn1_msg|test_nr_rlc_am_entity|test_ring_buffer|test_nr_bap|test_nr_mac_iab_ce|test_nr_bh_rlc_bap|test_nr_ue_ra_procedures
 PROFILE ?= phase0-baseline
 
 help:
@@ -74,7 +74,7 @@ build-duranta:
 build-all: build-ocudu build-duranta
 
 test-ocudu:
-	docker exec ocudu-cu-cp bash -lc "cmake -S /workspace/ocudu -B /workspace/ocudu-build -GNinja -DBUILD_TESTS=ON -DENABLE_ZEROMQ=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache && cmake --build /workspace/ocudu-build --target $(OCUDU_TEST_TARGETS) -- -j$(BUILD_JOBS) && ctest --test-dir /workspace/ocudu-build -R '$(OCUDU_TEST_REGEX)' --output-on-failure"
+	docker exec ocudu-cu-cp bash -lc "cmake -S /workspace/ocudu -B /workspace/ocudu-build -GNinja -DBUILD_TESTING=ON -DENABLE_ZEROMQ=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache && cmake --build /workspace/ocudu-build --target $(OCUDU_TEST_TARGETS) -- -j$(BUILD_JOBS) && ctest --test-dir /workspace/ocudu-build -R '$(OCUDU_TEST_REGEX)' --output-on-failure && /workspace/ocudu-build/tests/unittests/mac/mac_test --gtest_brief=1 && /workspace/ocudu-build/tests/unittests/scheduler/scheduler_test --gtest_brief=1 && /workspace/ocudu-build/tests/unittests/du_manager/du_bearer_test --gtest_brief=1"
 
 test-duranta:
 	docker exec duranta-ue bash -lc "cmake -S /workspace/openairinterface5g -B /workspace/duranta-build/test_build -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DENABLE_TESTS=ON -DSANITIZE_ADDRESS=ON -DOAI_ZMQ=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache && cmake --build /workspace/duranta-build/test_build --target $(DURANTA_TEST_TARGETS) -- -j$(BUILD_JOBS) && ctest --test-dir /workspace/duranta-build/test_build -R '$(DURANTA_TEST_REGEX)' --output-on-failure"
@@ -86,6 +86,10 @@ verify-traceability:
 	python3 scripts/verify_traceability.py --check
 	python3 scripts/verify_iab_pcap.py --self-test
 	python3 scripts/verify_bap_vectors.py --check
+	python3 scripts/verify_mac_vectors.py --check
+
+sync-traceability:
+	python3 scripts/verify_traceability.py --generate --check
 
 verify-pcap:
 	@if command -v tshark >/dev/null 2>&1; then \
@@ -99,6 +103,9 @@ verify-pcap:
 		fi; \
 		docker run --rm -v $(CURDIR):/work -w /work iab-tshark-tools:ubuntu24.04 python3 scripts/verify_iab_pcap.py --profile $(PROFILE) --pcap-dir ./pcaps; \
 	fi
+
+e2e-baseline:
+	python3 scripts/run_e2e_baseline.py --profile $(PROFILE)
 
 test-all: verify-traceability test-broker test-ocudu test-duranta
 
