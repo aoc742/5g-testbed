@@ -294,7 +294,8 @@ void zmq_rf_broker::run_mixer_loop()
       if (rc == 0) {
         // Track idle attached nodes so a crashed/stopped node cleanly detaches instead of deadlocking peers.
         for (size_t i = 0; i < n; ++i) {
-          if (nodes_[i]->attached.load() && nodes_[i]->tx_fifo.size() < block) {
+          if (nodes_[i]->attached.load() &&
+              (nodes_[i]->tx_fifo.size() < block || !nodes_[i]->rx_req_pending)) {
             if (++nodes_[i]->idle_polls >= DETACH_IDLE_POLLS) {
               nodes_[i]->attached.store(false);
               nodes_[i]->tx_fifo.clear();
@@ -332,6 +333,7 @@ void zmq_rf_broker::run_mixer_loop()
           nodes_[i]->rx_blocks.fetch_add(1);
         }
         nodes_[i]->rx_req_pending = false;
+        nodes_[i]->idle_polls     = 0;
       }
     }
   }

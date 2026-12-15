@@ -425,3 +425,91 @@ TEST(ZmqRfBrokerIntegrationTest, UnattachedRxPeerPreservesAttachedTxRxParity)
   }
   ::zmq_ctx_term(ctx);
 }
+
+TEST(ZmqRfBrokerIntegrationTest, AttachedNodeWithBufferedTxAndMissingRxDetachesWithoutDeadlock)
+{
+  broker_config cfg;
+  cfg.block_samples   = 64;
+  cfg.poll_timeout_ms = 2; // 200 idle polls ~= 0.4s
+  cfg.control_bind_ip = "127.0.0.1";
+  cfg.control_port    = 0;
+  cfg.nodes           = {
+      {"du", "tcp://127.0.0.1:15641", "tcp://127.0.0.1:15651"},
+      {"ue", "tcp://127.0.0.1:15642", "tcp://127.0.0.1:15652"},
+  };
+  cfg.initial_links = {
+      {"du", "ue", link_params{0.0, 0, false}},
+      {"ue", "du", link_params{0.0, 0, false}},
+  };
+
+  void* ctx = ::zmq_ctx_new();
+  ASSERT_NE(ctx, nullptr);
+
+  void* du_tx   = ::zmq_socket(ctx, ZMQ_REP);
+  void* ue_tx   = ::zmq_socket(ctx, ZMQ_REP);
+  int   linger  = 0;
+  int   timeout = 3000;
+  for (void* s : {du_tx, ue_tx}) {
+    ::zmq_setsockopt(s, ZMQ_LINGER, &linger, sizeof(linger));
+    ::zmq_setsockopt(s, ZMQ_RCVTIMEO, &timeout, sizeof(timeout));
+    ::zmq_setsockopt(s, ZMQ_SNDTIMEO, &timeout, sizeof(timeout));
+  }
+  ASSERT_EQ(::zmq_bind(du_tx, "tcp://127.0.0.1:15641"), 0);
+  ASSERT_EQ(::zmq_bind(ue_tx, "tcp://127.0.0.1:15642"), 0);
+
+  zmq_rf_broker broker(cfg);
+  ASSERT_TRUE(broker.start());
+  ASSERT_GT(broker.control_port(), 0);
+
+  void* du_rx = ::zmq_socket(ctx, ZMQ_REQ);
+  void* ue_rx = ::zmq_socket(ctx, ZMQ_REQ);
+  for (void* s : {du_rx, ue_rx}) {
+    ::zmq_setsockopt(s, ZMQ_LINGER, &linger, sizeof(linger));
+    ::zmq_setsockopt(s, ZMQ_RCVTIMEO, &timeout, sizeof(timeout));
+    ::zmq_setsockopt(s, ZMQ_SNDTIMEO, &timeout, sizeof(timeout));
+  }
+  ASSERT_EQ(::zmq_connect(du_rx, "tcp://127.0.0.1:15651"), 0);
+  ASSERT_EQ(::zmq_connect(ue_rx, "tcp://127.0.0.1:15652"), 0);
+
+  uint8_t           req   = 0;
+  uint8_t           dummy = 0;
+  std::vector<cf_t> du_sig(64, cf_t{1.0f, 0.0f});
+  std::vector<cf_t> ue_sig(64, cf_t{2.0f, 0.0f});
+  std::vector<cf_t> rx_du(64), rx_ue(64);
+
+  // 1. Attach both DU and UE and complete one normal lockstep tick.
+  ASSERT_EQ(::zmq_recv(du_tx, &dummy, 1, 0), 1);
+  ASSERT_EQ(::zmq_send(du_tx, du_sig.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+  ASSERT_EQ(::zmq_recv(ue_tx, &dummy, 1, 0), 1);
+  ASSERT_EQ(::zmq_send(ue_tx, ue_sig.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+
+  ASSERT_EQ(::zmq_send(du_rx, &req, 1, 0), 1);
+  ASSERT_EQ(::zmq_send(ue_rx, &req, 1, 0), 1);
+  ASSERT_EQ(::zmq_recv(du_rx, rx_du.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+  ASSERT_EQ(::zmq_recv(ue_rx, rx_ue.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+  EXPECT_NEAR(rx_du[0].real(), 2.0f, 1e-4f);
+  EXPECT_NEAR(rx_ue[0].real(), 1.0f, 1e-4f);
+
+  // 2. Both DU and UE buffer >= block_samples TX, but UE stops sending RX requests (!rx_req_pending).
+  ASSERT_EQ(::zmq_recv(du_tx, &dummy, 1, 0), 1);
+  ASSERT_EQ(::zmq_send(du_tx, du_sig.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+  ASSERT_EQ(::zmq_recv(ue_tx, &dummy, 1, 0), 1);
+  ASSERT_EQ(::zmq_send(ue_tx, ue_sig.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+
+  ASSERT_EQ(::zmq_send(du_rx, &req, 1, 0), 1);
+  // UE must detach after DETACH_IDLE_POLLS (~0.4s) so DU's RX completes instead of deadlocking.
+  ASSERT_EQ(::zmq_recv(du_rx, rx_du.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+  EXPECT_FLOAT_EQ(rx_du[0].real(), 0.0f);
+
+  std::string st = send_tcp_cmd(broker.control_port(), R"({"cmd":"status"})");
+  EXPECT_NE(st.find(R"("name":"du","attached":true,"tx_blocks":2,"rx_blocks":2)"), std::string::npos)
+      << "status: " << st;
+  EXPECT_NE(st.find(R"("name":"ue","attached":false,"tx_blocks":1,"rx_blocks":1)"), std::string::npos)
+      << "status: " << st;
+
+  broker.stop();
+  for (void* s : {du_tx, ue_tx, du_rx, ue_rx}) {
+    ::zmq_close(s);
+  }
+  ::zmq_ctx_term(ctx);
+}
