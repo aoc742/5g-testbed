@@ -16,12 +16,12 @@
 | P2 | `REQ-IAB-MAC-002` | TS 38.321 | `mac_test`, `scheduler_test`, `test_nr_mac_iab_ce`, `test_nr_ue_ra_procedures` | — | — | **IMPLEMENTED** |
 | P2 | `REQ-IAB-MAC-003` | TS 38.321 | `mac_test`, `test_nr_mac_iab_ce` | — | — | **IMPLEMENTED** |
 | P2 | `REQ-IAB-RLC-001` | TS 38.322 | `du_bearer_test`, `test_nr_bh_rlc_bap` | — | — | **IMPLEMENTED** |
-| P3 | `REQ-IAB-E1AP-001` | TS 38.463 | — | — | — | **PLANNED** |
-| P3 | `REQ-IAB-F1AP-001` | TS 38.473 | — | — | — | **PLANNED** |
-| P3 | `REQ-IAB-NAS-001` | TS 23.501 | — | — | — | **PLANNED** |
-| P3 | `REQ-IAB-NGAP-001` | TS 38.413 | — | — | — | **PLANNED** |
-| P3 | `REQ-IAB-RRC-001` | TS 38.304 | — | — | — | **PLANNED** |
-| P3 | `REQ-IAB-RRC-002` | TS 38.331 | — | — | — | **PLANNED** |
+| P3 | `REQ-IAB-E1AP-001` | TS 38.463 | `e1ap_cu_cp_test`, `e1ap_cu_up_test`, `e1ap_asn1_packer_test`, `cu_up_test`, `udp_network_gateway_test`, `cu_cp_iab_f1_e1_test` | `make verify-phase3 (E1 Setup + Stage-1 E1AP/CU-UP integration)` | `phase5-1hop:e1ap.procedureCode==24` | **VERIFIED** |
+| P3 | `REQ-IAB-F1AP-001` | TS 38.473 | `f1ap_cu_test`, `f1ap_du_test`, `f1ap_asn1_packer_test`, `du_ue_config_test`, `cu_cp_iab_f1_e1_test` | `make verify-phase3 (F1AP IABTNLAddressAllocation proc 34 + UEContextModification BH-RLC)` | `phase3-stage1:f1ap.procedureCode==32||f1ap.procedureCode==34||f1ap.procedureCode==35||f1ap.procedureCode==90||f1ap.procedureCode==91`, `phase3-stage1:f1ap.BHChannels_ToBeSetupMod_List||f1ap.BHChannels_ToBeSetup_List` | **VERIFIED** |
+| P3 | `REQ-IAB-NAS-001` | TS 23.501 | `nr_rrc_iab_test` | `make verify-phase3 (oaibap0 10.53.3.x created, oaitun_ue1 absent)`, `make e2e-baseline (legacy Access UE oaitun_ue1 unaffected)` | `phase3-stage1:ngap.procedureCode==15&&ngap.IABNodeIndication` | **VERIFIED** |
+| P3 | `REQ-IAB-NGAP-001` | TS 38.413 | `ngap_test`, `cu_cp_iab_auth_test` | `make verify-phase3 (strict rejection + lab-compat Stage-1 ZMQ)` | `phase3-stage1:ngap.IAB_Supported`, `phase3-stage1:ngap.procedureCode==15&&ngap.IABNodeIndication` | **VERIFIED** |
+| P3 | `REQ-IAB-RRC-001` | TS 38.304 | `sib_test`, `f1ap_du_test`, `nr_rrc_iab_test` | `make verify-phase3 (SIB1 iab-Support-r16 cell selection)` | — | **VERIFIED** |
+| P3 | `REQ-IAB-RRC-002` | TS 38.331 | `rrc_ue_test`, `cu_cp_iab_f1_e1_test`, `nr_rrc_iab_test`, `test_asn1_msg` | `make verify-phase3 (Stage-1 RRCReconfiguration -> BAP/BH-RLC/MAC/oaibap0)` | `phase3-stage1:f1ap.BHChannels_ToBeSetupMod_List||f1ap.BHChannels_ToBeSetup_List` | **VERIFIED** |
 | P4 | `REQ-IAB-DDU-001` | TS 38.401 | — | — | — | **PLANNED** |
 | P4 | `REQ-IAB-ROUTE-001` | TS 38.401 | — | — | — | **PLANNED** |
 | P5 | `REQ-IAB-F1BH-001` | TS 38.470 | — | — | — | **PLANNED** |

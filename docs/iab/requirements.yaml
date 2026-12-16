@@ -317,13 +317,34 @@ requirements:
     spec: TS 38.413
     clauses: ["§8.2", "§8.3", "§8.7"]
     title: NGAP IAB and Mobile-IAB indication & strict 5GC authorization
-    description: Signal IAB-Supported / Mobile-IAB-Supported in NGSetupRequest, forward IAB-Node-Indication / Mobile-IAB-Node-Indication in InitialUEMessage, and enforce IAB-Authorized / Mobile-IAB-Authorized (with opt-in default-false lab flag for unmodified Open5GS).
+    description: Signal IAB-Supported / Mobile-IAB-Supported in NGSetupResponse, forward IAB-Node-Indication / Mobile-IAB-Node-Indication in InitialUEMessage, disarm 40s PDU session timer for IAB-MTs, and enforce IAB-Authorized / Mobile-IAB-Authorized (with opt-in default-false lab flag for unmodified Open5GS).
     components: [ocucp]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
-    integration_tests: []
-    pcap_assertions: []
+    status: VERIFIED
+    code_refs:
+      - src/ocudu/include/ocudu/ran/cause/ngap_cause.h
+      - src/ocudu/lib/ran/cause/ngap_cause_converters.cpp
+      - src/ocudu/include/ocudu/ngap/ngap_context.h
+      - src/ocudu/include/ocudu/ngap/ngap_setup.h
+      - src/ocudu/include/ocudu/ngap/ngap_init_context_setup.h
+      - src/ocudu/include/ocudu/ngap/ngap_ue_context_mod.h
+      - src/ocudu/lib/ngap/ngap_asn1_helpers.h
+      - src/ocudu/lib/ngap/ngap_impl.cpp
+      - src/ocudu/lib/ngap/procedures/ng_setup_procedure.cpp
+      - src/ocudu/lib/ngap/ue_context/ngap_ue_context.h
+      - src/ocudu/include/ocudu/cu_cp/cu_cp_configuration.h
+      - src/ocudu/lib/cu_cp/cu_cp_impl.cpp
+      - src/ocudu/lib/cu_cp/routines/initial_context_setup_routine.cpp
+      - src/ocudu/apps/units/o_cu_cp/cu_cp/cu_cp_unit_config.h
+      - src/ocudu/apps/units/o_cu_cp/cu_cp/cu_cp_unit_config_cli11_schema.cpp
+      - configs/ocudu/cu_cp_iab.yml
+    unit_tests:
+      - ngap_test
+      - cu_cp_iab_auth_test
+    integration_tests:
+      - "make verify-phase3 (strict rejection + lab-compat Stage-1 ZMQ)"
+    pcap_assertions:
+      - "phase3-stage1:ngap.IAB_Supported"
+      - "phase3-stage1:ngap.procedureCode==15&&ngap.IABNodeIndication"
 
   - id: REQ-IAB-RRC-001
     release: Rel-18
@@ -333,10 +354,25 @@ requirements:
     title: SIB1 IAB & Mobile-IAB cell selection and barring enforcement
     description: Broadcast iab-Support-r16 / mobileIAB-Support-r18 (and barring flags) in OCUDU SIB1; Duranta IAB-MT / mIAB-MT strictly filters out unsupported or barred cells during cell selection/reselection.
     components: [odu, duranta-ue]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
-    integration_tests: []
+    status: VERIFIED
+    code_refs:
+      - src/ocudu/include/ocudu/du/du_cell_config.h
+      - src/ocudu/lib/du/du_high/du_manager/du_cell_manager.h
+      - src/ocudu/lib/du/du_high/du_manager/du_cell_manager.cpp
+      - src/ocudu/lib/du/du_high/du_manager/converters/asn1_sys_info_packer.cpp
+      - src/ocudu/lib/du/du_high/du_manager/procedures/cu_configuration_procedure.cpp
+      - src/ocudu/apps/units/flexible_o_du/o_du_high/du_high/du_high_config.h
+      - src/ocudu/apps/units/flexible_o_du/o_du_high/du_high/du_high_config_cli11_schema.cpp
+      - src/openairinterface5g/openair2/RRC/NR_UE/rrc_defs.h
+      - src/openairinterface5g/openair2/RRC/NR_UE/rrc_UE.c
+      - configs/ocudu/du_zmq_iab.yml
+      - configs/duranta/ue_iab_mt_zmq.conf
+    unit_tests:
+      - sib_test
+      - f1ap_du_test
+      - nr_rrc_iab_test
+    integration_tests:
+      - "make verify-phase3 (SIB1 iab-Support-r16 cell selection)"
     pcap_assertions: []
 
   - id: REQ-IAB-RRC-002
@@ -347,11 +383,29 @@ requirements:
     title: RRC IAB/mIAB integration signaling, capabilities & IP allocation
     description: Support RRCSetupComplete (iab-NodeIndication-r16 / mobileIAB-NodeIndication-r18), IAB/mIAB UECapabilityInformation, IABOtherInformation-r16 (IP Request/Report), and RRCReconfiguration v1610-v1800 (bap-Config-r16, iab-IP-AddressConfigurationList-r16, bh-RLC-ChannelToAddModList-r16).
     components: [ocucp, odu, duranta-ue]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
-    integration_tests: []
-    pcap_assertions: []
+    status: VERIFIED
+    code_refs:
+      - src/ocudu/include/ocudu/rrc/rrc_types.h
+      - src/ocudu/include/ocudu/rrc/rrc_ue.h
+      - src/ocudu/include/ocudu/rrc/rrc_ue_capabilities.h
+      - src/ocudu/lib/rrc/ue/procedures/rrc_setup_procedure.cpp
+      - src/ocudu/lib/rrc/ue/rrc_asn1_helpers.cpp
+      - src/ocudu/lib/rrc/ue/rrc_ue_message_handlers.cpp
+      - src/ocudu/include/ocudu/cu_cp/cu_cp_iab_stage1_handler.h
+      - src/ocudu/lib/cu_cp/routines/iab/iab_stage1_config_routine.h
+      - src/ocudu/lib/cu_cp/routines/iab/iab_stage1_config_routine.cpp
+      - src/openairinterface5g/openair2/RRC/NR/MESSAGES/asn1_msg.c
+      - src/openairinterface5g/openair2/RRC/NR_UE/rrc_UE.c
+      - src/openairinterface5g/openair2/LAYER2/NR_MAC_UE/config_ue.c
+    unit_tests:
+      - rrc_ue_test
+      - cu_cp_iab_f1_e1_test
+      - nr_rrc_iab_test
+      - test_asn1_msg
+    integration_tests:
+      - "make verify-phase3 (Stage-1 RRCReconfiguration -> BAP/BH-RLC/MAC/oaibap0)"
+    pcap_assertions:
+      - "phase3-stage1:f1ap.BHChannels_ToBeSetupMod_List||f1ap.BHChannels_ToBeSetup_List"
 
   - id: REQ-IAB-F1AP-001
     release: Rel-18
@@ -361,11 +415,31 @@ requirements:
     title: F1AP IAB and mIAB elementary procedures
     description: Implement F1AP IAB TNL Address Allocation, BAP Mapping Configuration, IAB UP Configuration Update, BH-RLC channel setup/mod/release in UE Context procedures, and Rel-18 mIAB F1 Setup Trigger / Outcome Notification.
     components: [ocucp, odu]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
-    integration_tests: []
-    pcap_assertions: []
+    status: VERIFIED
+    code_refs:
+      - src/ocudu/include/ocudu/f1ap/common/f1ap_iab_types.h
+      - src/ocudu/include/ocudu/f1ap/common/interface_management.h
+      - src/ocudu/include/ocudu/f1ap/cu_cp/f1ap_cu.h
+      - src/ocudu/include/ocudu/f1ap/du/f1ap_du.h
+      - src/ocudu/lib/f1ap/asn1_helpers.cpp
+      - src/ocudu/lib/f1ap/cu_cp/f1ap_cu_impl.cpp
+      - src/ocudu/lib/f1ap/cu_cp/procedures/f1ap_cu_iab_procedures.cpp
+      - src/ocudu/lib/f1ap/du/f1ap_du_impl.cpp
+      - src/ocudu/lib/f1ap/du/procedures/f1ap_du_iab_procedures.cpp
+      - src/ocudu/lib/du/du_high/du_manager/du_manager_impl.cpp
+      - src/ocudu/lib/du/du_high/du_manager/procedures/ue_configuration_procedure.cpp
+      - src/ocudu/lib/du/du_high/du_manager/converters/asn1_rrc_config_helpers.cpp
+    unit_tests:
+      - f1ap_cu_test
+      - f1ap_du_test
+      - f1ap_asn1_packer_test
+      - du_ue_config_test
+      - cu_cp_iab_f1_e1_test
+    integration_tests:
+      - "make verify-phase3 (F1AP IABTNLAddressAllocation proc 34 + UEContextModification BH-RLC)"
+    pcap_assertions:
+      - "phase3-stage1:f1ap.procedureCode==32||f1ap.procedureCode==34||f1ap.procedureCode==35||f1ap.procedureCode==90||f1ap.procedureCode==91"
+      - "phase3-stage1:f1ap.BHChannels_ToBeSetupMod_List||f1ap.BHChannels_ToBeSetup_List"
 
   - id: REQ-IAB-E1AP-001
     release: Rel-16
@@ -375,11 +449,32 @@ requirements:
     title: E1AP IAB UP TNL Address Update and CU-UP DSCP/Flow-Label QoS marking
     description: Implement E1AP IAB UP TNL Address Update (and PSK notification hook) between CU-CP and CU-UP, plus 6-bit DSCP and 20-bit IPv6 Flow Label marking on F1-U GTP-U sockets.
     components: [ocucp, ocuup]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
-    integration_tests: []
-    pcap_assertions: []
+    status: VERIFIED
+    code_refs:
+      - src/ocudu/include/ocudu/e1ap/common/e1ap_iab_types.h
+      - src/ocudu/include/ocudu/e1ap/common/e1ap_types.h
+      - src/ocudu/include/ocudu/e1ap/cu_cp/e1ap_cu_cp.h
+      - src/ocudu/include/ocudu/e1ap/cu_up/e1ap_cu_up.h
+      - src/ocudu/lib/e1ap/common/e1ap_asn1_helpers.h
+      - src/ocudu/lib/e1ap/cu_cp/e1ap_cu_cp_impl.cpp
+      - src/ocudu/lib/e1ap/cu_cp/procedures/e1ap_cu_cp_iab_procedures.cpp
+      - src/ocudu/lib/e1ap/cu_up/e1ap_cu_up_impl.cpp
+      - src/ocudu/include/ocudu/gateways/udp_network_gateway.h
+      - src/ocudu/lib/gateways/udp_network_gateway_impl.cpp
+      - src/ocudu/lib/gtpu/gtpu_gateway.cpp
+      - src/ocudu/lib/f1u/cu_up/split_connector/f1u_split_connector.cpp
+      - src/ocudu/lib/cu_up/pdu_session_manager_impl.cpp
+    unit_tests:
+      - e1ap_cu_cp_test
+      - e1ap_cu_up_test
+      - e1ap_asn1_packer_test
+      - cu_up_test
+      - udp_network_gateway_test
+      - cu_cp_iab_f1_e1_test
+    integration_tests:
+      - "make verify-phase3 (E1 Setup + Stage-1 E1AP/CU-UP integration)"
+    pcap_assertions:
+      - "phase5-1hop:e1ap.procedureCode==24"
 
   - id: REQ-IAB-NAS-001
     release: Rel-16
@@ -389,11 +484,22 @@ requirements:
     title: IAB-MT NAS registration and OAM vs F1 TNL IP separation
     description: Register IAB-MT with 5GC while keeping optional OAM PDU session (oaitun_ue1) cleanly separated from BAP-allocated F1-C/F1-U/non-F1 TNL IP addresses (oaibap0).
     components: [duranta-ue]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
-    integration_tests: []
-    pcap_assertions: []
+    status: VERIFIED
+    code_refs:
+      - src/openairinterface5g/executables/nr-uesoftmodem.h
+      - src/openairinterface5g/executables/nr-uesoftmodem.c
+      - src/openairinterface5g/openair3/NAS/NR_UE/nr_nas_msg.h
+      - src/openairinterface5g/openair3/NAS/NR_UE/nr_nas_msg.c
+      - src/openairinterface5g/openair2/RRC/NR_UE/rrc_UE.c
+      - configs/duranta/ue_iab_mt_zmq.conf
+      - scripts/run_phase3_stage1.py
+    unit_tests:
+      - nr_rrc_iab_test
+    integration_tests:
+      - "make verify-phase3 (oaibap0 10.53.3.x created, oaitun_ue1 absent)"
+      - "make e2e-baseline (legacy Access UE oaitun_ue1 unaffected)"
+    pcap_assertions:
+      - "phase3-stage1:ngap.procedureCode==15&&ngap.IABNodeIndication"
 
   # ============================================================================
   # Phase 4: Dynamic CU-CP Topology Engine & Donor-DU IP<->BAP Adaptation
