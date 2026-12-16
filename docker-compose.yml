@@ -112,6 +112,8 @@ services:
         condition: service_started
       zmq-rf-broker:
         condition: service_healthy
+    devices:
+      - /dev/net/tun:/dev/net/tun
     environment:
       RUN_MODE: ${RUN_MODE:-dev}
       BUILD_JOBS: ${BUILD_JOBS:-6}

@@ -4,15 +4,15 @@ COMPOSE := docker compose
 .PHONY: help env clone images up down ps check-sctp \
         build-ocudu build-duranta build-all \
         test-ocudu test-duranta test-broker test-all verify-traceability sync-traceability verify-pcap e2e-baseline \
-        verify-phase3 status-all commit-phase push-all \
+        verify-phase3 verify-phase4 status-all commit-phase push-all \
         run-cu-cp run-cu-up run-du run-ue \
         logs-core ping-test \
         shell-core shell-cu-cp shell-cu-up shell-du shell-ue
 
 DOCKER_TTY := $(shell test -t 0 && echo -it)
 BUILD_JOBS ?= 6
-OCUDU_TEST_TARGETS ?= asn1_rrc_nr_test asn1_f1ap_test asn1_ngap_test asn1_e1ap_test bap_test mac_test scheduler_test du_bearer_test du_manager_procedure_test du_processor_test du_ue_config_test ue_manager_test cu_cp_iab_auth_test cu_cp_iab_f1_e1_test cu_cp_test f1ap_asn1_packer_test f1ap_cu_test f1ap_du_test e1ap_asn1_packer_test e1ap_cu_cp_test e1ap_cu_up_test ngap_test rrc_ue_test sib_test cu_up_test udp_network_gateway_test
-OCUDU_TEST_REGEX ?= ^(du_processor_test|(asn1_rrc_nr_test|asn1_f1ap_test|asn1_ngap_test|asn1_e1ap_test|bap_test|iab_mac_elcid_test|mac_dl_sch_pdu|mac_dl_sch_assembler_tester|mac_ul_subpdu|mac_ul_pdu|ul_ccch_codec_test|mac_controller_test|du_bh_rlc_bearer_test|du_ue_bearer_manager_test|scheduler_iab_bh_lc_test|await_all_ues_tester|du_manager_du_config_update_test|du_manager_du_rrm_config_update_test|du_manager_value_tag_test|du_pws_broadcast_procedure_.*|du_cell_lock_test|du_iab_procedure_test|du_positioning_.*|du_ue_e_cid_measurement_procedure_test|du_processor_test|du_configuration_manager_test|ue_config_tester|ue_deletion_tester|du_ue_ric_config_tester|du_ue_manager_tester|du_ue_manager_rlf_tester|cu_cp_iab_auth_test|cu_cp_iab_f1_e1_test|cu_cp_amf_pooling_test|cu_cp_connectivity_test|cu_cp_inactivity_notification_test|cu_cp_initial_context_setup_.*|cu_cp_inter_cu_.*|cu_cp_inter_du_.*|cu_cp_intra_.*|cu_cp_location_.*|cu_cp_eps_fallback_.*|cu_cp_mocn_test|cu_cp_ntn_tai_info_test|cu_cp_nrppa_test|cu_cp_paging_.*|cu_cp_write_replace_warning_.*|cu_cp_pdu_session_.*|cu_cp_redcap_pdu_session_setup_test|cu_cp_reestablishment_.*|cu_cp_rrc_inactive_.*|cu_cp_setup_.*|cu_cp_ue_context_release_test|cu_cp_ue_context_retrieval_test|cu_cp_xn_served_cells_test|cu_cp_xn_locked_cell_test|cu_cp_xnap_repository_test|cu_cp_area_of_interest_test|pdu_session_resource_modification_routine_test|f1ap_asn1_helpers_test|f1ap_asn1_packer_test|f1ap_cu_.*|f1ap_paging_test|f1ap_du_.*|f1_reset_test|hashed_id_calculation_test|e1ap_asn1_packer_test|e1ap_cu_cp_.*|e1ap_cu_up_test|ngap_.*|rrc_asn1_helpers_test|rrc_du_ref_time_r16_test|rrc_du_ssb_arfcn_test|rrc_ue_.*|srs_sib19_test|sib1_iab_test|cu_up_test|udp_network_gateway_tester)\..*)$$
+OCUDU_TEST_TARGETS ?= asn1_rrc_nr_test asn1_f1ap_test asn1_ngap_test asn1_e1ap_test bap_test mac_test scheduler_test du_bearer_test du_iab_bap_test du_manager_procedure_test du_processor_test du_ue_config_test ue_manager_test cu_cp_iab_auth_test cu_cp_iab_f1_e1_test cu_cp_iab_routing_test cu_cp_test f1ap_asn1_packer_test f1ap_cu_test f1ap_du_test e1ap_asn1_packer_test e1ap_cu_cp_test e1ap_cu_up_test ngap_test rrc_ue_test sib_test cu_up_test udp_network_gateway_test du_high_cu_iab_routing_test du_high_config_validator_test cu_cp_unit_config_validator_test
+OCUDU_TEST_REGEX ?= ^(du_processor_test|du_high_config_validator_test|cu_cp_unit_config_validator_test|(asn1_rrc_nr_test|asn1_f1ap_test|asn1_ngap_test|asn1_e1ap_test|bap_test|iab_mac_elcid_test|mac_dl_sch_pdu|mac_dl_sch_assembler_tester|mac_ul_subpdu|mac_ul_pdu|ul_ccch_codec_test|mac_controller_test|du_bh_rlc_bearer_test|du_iab_bap_test|du_ue_bearer_manager_test|scheduler_iab_bh_lc_test|await_all_ues_tester|du_manager_du_config_update_test|du_manager_du_rrm_config_update_test|du_manager_value_tag_test|du_pws_broadcast_procedure_.*|du_cell_lock_test|du_iab_procedure_test|du_positioning_.*|du_ue_e_cid_measurement_procedure_test|du_processor_test|du_configuration_manager_test|ue_config_tester|ue_deletion_tester|du_ue_ric_config_tester|du_ue_manager_tester|du_ue_manager_rlf_tester|cu_cp_iab_auth_test|cu_cp_iab_f1_e1_test|cu_cp_iab_routing_test|cu_cp_amf_pooling_test|cu_cp_connectivity_test|cu_cp_inactivity_notification_test|cu_cp_initial_context_setup_.*|cu_cp_inter_cu_.*|cu_cp_inter_du_.*|cu_cp_intra_.*|cu_cp_location_.*|cu_cp_eps_fallback_.*|cu_cp_mocn_test|cu_cp_ntn_tai_info_test|cu_cp_nrppa_test|cu_cp_paging_.*|cu_cp_write_replace_warning_.*|cu_cp_pdu_session_.*|cu_cp_redcap_pdu_session_setup_test|cu_cp_reestablishment_.*|cu_cp_rrc_inactive_.*|cu_cp_setup_.*|cu_cp_ue_context_release_test|cu_cp_ue_context_retrieval_test|cu_cp_xn_served_cells_test|cu_cp_xn_locked_cell_test|cu_cp_xnap_repository_test|cu_cp_area_of_interest_test|pdu_session_resource_modification_routine_test|f1ap_asn1_helpers_test|f1ap_asn1_packer_test|f1ap_cu_.*|f1ap_paging_test|f1ap_du_.*|f1_reset_test|hashed_id_calculation_test|e1ap_asn1_packer_test|e1ap_cu_cp_.*|e1ap_cu_up_test|ngap_.*|rrc_asn1_helpers_test|rrc_du_ref_time_r16_test|rrc_du_ssb_arfcn_test|rrc_ue_.*|srs_sib19_test|sib1_iab_test|cu_up_test|udp_network_gateway_tester|du_high_cu_iab_routing_test)\..*)$$
 DURANTA_TEST_TARGETS ?= test_asn1_msg test_nr_rlc_am_entity test_ring_buffer test_nr_bap test_nr_mac_iab_ce test_nr_bh_rlc_bap test_nr_ue_ra_procedures nr_rrc_iab_test
 DURANTA_TEST_REGEX ?= test_asn1_msg|test_nr_rlc_am_entity|test_ring_buffer|test_nr_bap|test_nr_mac_iab_ce|test_nr_bh_rlc_bap|test_nr_ue_ra_procedures|nr_rrc_iab_test
 PROFILE ?= phase0-baseline
@@ -112,6 +112,9 @@ e2e-baseline:
 
 verify-phase3:
 	python3 scripts/run_phase3_stage1.py
+
+verify-phase4:
+	python3 scripts/run_phase4_routing.py
 
 status-all:
 	@for repo in . src/ocudu src/openairinterface5g; do \

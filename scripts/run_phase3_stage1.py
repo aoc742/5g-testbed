@@ -574,8 +574,11 @@ def verify_flushed_ocudu_logs() -> None:
         )
     ):
         raise RuntimeError(f"Flushed {cu_cp_log} missing expected NGAP setup confirmation.")
-    if not log_contains_all(cu_cp_log, ("Sending Stage-1 IAB RRCReconfiguration",)):
-        raise RuntimeError(f"Flushed {cu_cp_log} missing Stage-1 IAB RRCReconfiguration confirmation.")
+    if not (
+        log_contains_all(cu_cp_log, ("Sending IAB RRCReconfiguration",))
+        or log_contains_all(cu_cp_log, ("Sending Stage-1 IAB RRCReconfiguration",))
+    ):
+        raise RuntimeError(f"Flushed {cu_cp_log} missing IAB RRCReconfiguration confirmation.")
     if not (
         log_contains_all(cu_up_log, ("E1",))
         and (

@@ -81,6 +81,64 @@ PROFILES: dict[str, list[PcapAssertion]] = {
             description="F1AP BH-RLC channel setup/modification in UE Context procedure (TS 38.473)",
         ),
     ],
+    "phase4-routing": [
+        PcapAssertion(
+            req_id="REQ-IAB-ROUTE-001",
+            pcap_glob="*ngap*.pcap",
+            display_filter="ngap.IAB_Supported",
+            min_packets=1,
+            description="NGAP NGSetupResponse advertising IAB-Supported (TS 38.413)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-ROUTE-001",
+            pcap_glob="*ngap*.pcap",
+            display_filter="ngap.procedureCode == 15 && ngap.IABNodeIndication",
+            min_packets=1,
+            description="NGAP InitialUEMessage carrying IAB-Node-Indication (TS 38.413)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-DDU-001",
+            pcap_glob="*f1ap*.pcap",
+            display_filter="f1ap.procedureCode == 1 && f1ap.BAPAddress",
+            min_packets=2,
+            description="F1AP F1SetupRequest/Response carrying Donor-DU bap-Address (TS 38.473)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-DDU-001",
+            pcap_glob="*f1ap*.pcap",
+            display_filter="f1ap.procedureCode == 34",
+            min_packets=2,
+            description="F1AP IABTNLAddressAllocation Request/Response (proc 34, TS 38.473)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-ROUTE-001",
+            pcap_glob="*f1ap*.pcap",
+            display_filter="f1ap.procedureCode == 32",
+            min_packets=2,
+            description="F1AP BAPMappingConfiguration Request/Acknowledge (proc 32, TS 38.473)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-ROUTE-001",
+            pcap_glob="*f1ap*.pcap",
+            display_filter="f1ap.BHChannels_ToBeSetupMod_List || f1ap.BHChannels_ToBeSetup_List",
+            min_packets=1,
+            description="F1AP BH-RLC channel setup/modification in UE Context procedure (TS 38.473)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-ROUTE-001",
+            pcap_glob="*f1ap*.pcap",
+            display_filter="f1ap.procedureCode == 12",
+            min_packets=1,
+            description="F1AP DLRRCMessageTransfer carrying RRCReconfiguration (TS 38.473)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-DDU-001",
+            pcap_glob="*mac*.pcap",
+            display_filter="mac-nr.lcid == 33",
+            min_packets=1,
+            description="NR MAC PCAP carrying backhaul eLCID (LCID 33) PDUs (TS 38.321)",
+        ),
+    ],
     "phase5-1hop": [
         PcapAssertion(
             req_id="REQ-IAB-F1BH-001",
@@ -110,7 +168,19 @@ PROFILES: dict[str, list[PcapAssertion]] = {
 
 
 def count_matching_packets(tshark_bin: str, pcap_path: Path, display_filter: str) -> int:
-    cmd = [tshark_bin, "-r", str(pcap_path), "-Y", display_filter, "-T", "fields", "-e", "frame.number"]
+    cmd = [
+        tshark_bin,
+        "--enable-heuristic",
+        "mac_nr_udp",
+        "-r",
+        str(pcap_path),
+        "-Y",
+        display_filter,
+        "-T",
+        "fields",
+        "-e",
+        "frame.number",
+    ]
     res = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if res.returncode != 0:
         raise RuntimeError(f"tshark failed on {pcap_path.name}: {res.stderr.strip()}")
@@ -119,7 +189,7 @@ def count_matching_packets(tshark_bin: str, pcap_path: Path, display_filter: str
 
 def get_profile_assertions(profile_name: str, allow_lab_open5gs: bool = False) -> list[PcapAssertion]:
     assertions = list(PROFILES[profile_name])
-    if profile_name == "phase3-stage1" and allow_lab_open5gs:
+    if profile_name in ("phase3-stage1", "phase4-routing") and allow_lab_open5gs:
         lab_assertions: list[PcapAssertion] = []
         for rule in assertions:
             if rule.display_filter == "ngap.IAB_Supported":
@@ -146,7 +216,7 @@ def run_profile(profile_name: str, pcap_dir: Path, allow_lab_open5gs: bool = Fal
 
     assertions = get_profile_assertions(profile_name, allow_lab_open5gs=allow_lab_open5gs)
     failures = 0
-    mode_str = " [lab-open5gs]" if (profile_name == "phase3-stage1" and allow_lab_open5gs) else ""
+    mode_str = " [lab-open5gs]" if (profile_name in ("phase3-stage1", "phase4-routing") and allow_lab_open5gs) else ""
     print(f"Running PCAP verification profile '{profile_name}'{mode_str} on {pcap_dir}:")
 
     for rule in assertions:
@@ -188,9 +258,11 @@ def self_test() -> int:
             assert rule.req_id.startswith("REQ-IAB-")
             assert rule.min_packets >= 1
     assert "e1ap.procedureCode == 24" in [r.display_filter for r in PROFILES["phase5-1hop"]]
-    lab_rules = get_profile_assertions("phase3-stage1", allow_lab_open5gs=True)
-    assert any(r.display_filter == "ngap.procedureCode == 21" for r in lab_rules)
-    assert any(r.display_filter == "ngap.procedureCode == 15 && ngap.IABNodeIndication" for r in lab_rules)
+    assert "f1ap.procedureCode == 32" in [r.display_filter for r in PROFILES["phase4-routing"]]
+    for prof in ("phase3-stage1", "phase4-routing"):
+        lab_rules = get_profile_assertions(prof, allow_lab_open5gs=True)
+        assert any(r.display_filter == "ngap.procedureCode == 21" for r in lab_rules)
+        assert any(r.display_filter == "ngap.procedureCode == 15 && ngap.IABNodeIndication" for r in lab_rules)
     print(f"verify_iab_pcap.py self-test OK ({len(PROFILES)} profiles registered).")
     return 0
 
