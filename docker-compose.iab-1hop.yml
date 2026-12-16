@@ -1,0 +1,283 @@
+name: ocudu-duranta-5g
+
+# 1-Hop End-to-End IAB Stack over ZMQ RF Broker (Phase 5: REQ-IAB-NODE-001, REQ-IAB-F1BH-001)
+#   - open5gs       (10.53.1.2)              - 5G Core (AMF/SMF/UPF/MongoDB)
+#   - ocudu-cu-cp   (10.53.1.10)             - Donor CU-CP (N2, E1, F1-C)
+#   - ocudu-cu-up   (10.53.1.11, 10.53.2.11) - Donor CU-UP (E1, N3, F1-U)
+#   - ocudu-du      (10.53.1.12, 10.53.2.12) - Donor-DU (PCI=1, ocudubap0 10.53.3.1/24)
+#   - zmq-rf-broker (10.53.1.15)             - 4-node RF-isolated ZMQ matrix
+#   - iab-mt-1      (10.53.1.20)             - Duranta IAB-MT (IMSI 001010123456780, oaibap0 10.53.3.x)
+#   - iab-du-1      (shares iab-mt-1 netns/ipc) - OCUDU IAB-DU (PCI=2, dynamic bind via /run/iab-ipc)
+#   - access-ue-1   (10.53.1.21)             - Standard Access UE (IMSI 001010123456781, oaitun_ue1)
+
+x-ocudu-common: &ocudu-common
+  image: ocudu-dev:ubuntu24.04
+  tty: true
+  stdin_open: true
+  cap_add:
+    - NET_ADMIN
+    - SYS_NICE
+    - SYS_PTRACE
+  security_opt:
+    - seccomp:unconfined
+  environment:
+    RUN_MODE: ${RUN_MODE:-dev}
+    BUILD_JOBS: ${BUILD_JOBS:-6}
+    CCACHE_DIR: /ccache
+  volumes:
+    - ./src/ocudu:/workspace/ocudu
+    - ./configs/ocudu:/configs:ro
+    - ./logs:/logs
+    - ./pcaps:/pcaps
+    - ocudu-build:/workspace/ocudu-build
+    - ocudu-ccache:/ccache
+
+services:
+  open5gs:
+    image: open5gs-dev:ubuntu24.04
+    container_name: open5gs
+    hostname: open5gs
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      - net.ipv4.ip_forward=1
+    environment:
+      UE_IMSI: ${UE_IMSI:-001010123456780}
+      UE_KEY: ${UE_KEY:-00112233445566778899aabbccddeeff}
+      UE_OPC: ${UE_OPC:-63bfa50ee6523365ff14c1f45f88737d}
+      UE_APN: ${UE_APN:-internet}
+    volumes:
+      - ./configs/open5gs/amf.yaml:/etc/open5gs/amf.yaml:ro
+      - ./configs/open5gs/smf.yaml:/etc/open5gs/smf.yaml:ro
+      - ./configs/open5gs/upf.yaml:/etc/open5gs/upf.yaml:ro
+      - ./logs:/logs
+      - open5gs-mongo:/var/lib/mongodb
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.2
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -x open5gs-amfd && pgrep -x open5gs-upfd"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  ocudu-cu-cp:
+    <<: *ocudu-common
+    container_name: ocudu-cu-cp
+    hostname: ocudu-cu-cp
+    depends_on:
+      open5gs:
+        condition: service_healthy
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: cu_cp
+      OCUDU_CONFIG: /configs/cu_cp_iab.yml
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.10
+
+  ocudu-cu-up:
+    <<: *ocudu-common
+    container_name: ocudu-cu-up
+    hostname: ocudu-cu-up
+    depends_on:
+      - ocudu-cu-cp
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: cu_up
+      OCUDU_CONFIG: /configs/cu_up_iab.yml
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.11
+      f1u_net:
+        ipv4_address: 10.53.2.11
+
+  ocudu-du:
+    <<: *ocudu-common
+    container_name: ocudu-du
+    hostname: ocudu-du
+    depends_on:
+      ocudu-cu-cp:
+        condition: service_started
+      ocudu-cu-up:
+        condition: service_started
+      zmq-rf-broker:
+        condition: service_healthy
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.rp_filter=0
+      - net.ipv4.conf.default.rp_filter=0
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: du
+      OCUDU_CONFIG: /configs/du_zmq_iab_donor.yml
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.12
+      f1u_net:
+        ipv4_address: 10.53.2.12
+
+  zmq-rf-broker:
+    image: ocudu-dev:ubuntu24.04
+    container_name: zmq-rf-broker
+    hostname: zmq-rf-broker
+    volumes:
+      - ./tools/zmq-rf-broker:/tools/zmq-rf-broker:ro
+      - ./configs/broker:/configs/broker:ro
+      - broker-build:/workspace/broker-build
+    entrypoint:
+      - bash
+      - -lc
+      - >-
+        set -e;
+        if [ ! -x /workspace/broker-build/zmq-rf-broker ] || [ -n "$$(find /tools/zmq-rf-broker/src /tools/zmq-rf-broker/CMakeLists.txt -newer /workspace/broker-build/zmq-rf-broker -print -quit 2>/dev/null)" ]; then
+          cmake -S /tools/zmq-rf-broker -B /workspace/broker-build -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF &&
+          cmake --build /workspace/broker-build --target zmq-rf-broker -j$${BUILD_JOBS:-6};
+        fi;
+        exec /workspace/broker-build/zmq-rf-broker --config /configs/broker/iab_1hop_1donor_1iab_1ue.conf
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.15
+    healthcheck:
+      test: ["CMD-SHELL", "ss -ltn | grep -q ':5555'"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  iab-mt-1:
+    image: duranta-ue-dev:ubuntu24.04
+    container_name: iab-mt-1
+    hostname: iab-mt-1
+    ipc: shareable
+    tty: true
+    stdin_open: true
+    depends_on:
+      ocudu-du:
+        condition: service_started
+      zmq-rf-broker:
+        condition: service_healthy
+    cap_add:
+      - NET_ADMIN
+      - SYS_NICE
+      - SYS_PTRACE
+    security_opt:
+      - seccomp:unconfined
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      UE_CONFIG: /configs/ue_iab_mt_zmq.conf
+    volumes:
+      - ./src/openairinterface5g:/workspace/openairinterface5g
+      - ./configs/duranta:/configs:ro
+      - ./logs:/logs
+      - ./pcaps:/pcaps
+      - duranta-build:/workspace/duranta-build
+      - duranta-ccache:/ccache
+      - iab1-ipc:/run/iab-ipc
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.20
+
+  iab-du-1:
+    image: ocudu-dev:ubuntu24.04
+    container_name: iab-du-1
+    network_mode: "service:iab-mt-1"
+    ipc: "service:iab-mt-1"
+    tty: true
+    stdin_open: true
+    depends_on:
+      iab-mt-1:
+        condition: service_started
+    cap_add:
+      - NET_ADMIN
+      - SYS_NICE
+      - SYS_PTRACE
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: du
+      OCUDU_CONFIG: /configs/du_zmq_iab_hop1.yml
+    volumes:
+      - ./src/ocudu:/workspace/ocudu
+      - ./configs/ocudu:/configs:ro
+      - ./logs:/logs
+      - ./pcaps:/pcaps
+      - ocudu-build:/workspace/ocudu-build
+      - ocudu-ccache:/ccache
+      - iab1-ipc:/run/iab-ipc
+
+  access-ue-1:
+    image: duranta-ue-dev:ubuntu24.04
+    container_name: access-ue-1
+    hostname: access-ue-1
+    tty: true
+    stdin_open: true
+    depends_on:
+      iab-du-1:
+        condition: service_started
+      zmq-rf-broker:
+        condition: service_healthy
+    cap_add:
+      - NET_ADMIN
+      - SYS_NICE
+      - SYS_PTRACE
+    security_opt:
+      - seccomp:unconfined
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      UE_CONFIG: /configs/ue_access_iab_hop1_zmq.conf
+    volumes:
+      - ./src/openairinterface5g:/workspace/openairinterface5g
+      - ./configs/duranta:/configs:ro
+      - ./logs:/logs
+      - ./pcaps:/pcaps
+      - duranta-build:/workspace/duranta-build
+      - duranta-ccache:/ccache
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.21
+
+networks:
+  ran_net:
+    name: ocudu_ran_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.53.1.0/24
+          gateway: 10.53.1.1
+  f1u_net:
+    name: ocudu_f1u_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.53.2.0/24
+          gateway: 10.53.2.1
+
+volumes:
+  open5gs-mongo:
+  ocudu-build:
+  ocudu-ccache:
+  duranta-build:
+  duranta-ccache:
+  broker-build:
+  iab1-ipc:
