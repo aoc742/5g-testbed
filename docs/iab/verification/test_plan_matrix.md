@@ -22,8 +22,8 @@
 | P3 | `REQ-IAB-NGAP-001` | TS 38.413 | `ngap_test`, `cu_cp_iab_auth_test` | `make verify-phase3 (strict rejection + lab-compat Stage-1 ZMQ)` | `phase3-stage1:ngap.IAB_Supported`, `phase3-stage1:ngap.procedureCode==15&&ngap.IABNodeIndication` | **VERIFIED** |
 | P3 | `REQ-IAB-RRC-001` | TS 38.304 | `sib_test`, `f1ap_du_test`, `nr_rrc_iab_test` | `make verify-phase3 (SIB1 iab-Support-r16 cell selection)` | — | **VERIFIED** |
 | P3 | `REQ-IAB-RRC-002` | TS 38.331 | `rrc_ue_test`, `cu_cp_iab_f1_e1_test`, `nr_rrc_iab_test`, `test_asn1_msg` | `make verify-phase3 (Stage-1 RRCReconfiguration -> BAP/BH-RLC/MAC/oaibap0)` | `phase3-stage1:f1ap.BHChannels_ToBeSetupMod_List||f1ap.BHChannels_ToBeSetup_List` | **VERIFIED** |
-| P4 | `REQ-IAB-DDU-001` | TS 38.401 | — | — | — | **PLANNED** |
-| P4 | `REQ-IAB-ROUTE-001` | TS 38.401 | — | — | — | **PLANNED** |
+| P4 | `REQ-IAB-DDU-001` | TS 38.401 | `du_iab_bap_test`, `du_high_config_validator_test` | `du_high_cu_iab_routing_test`, `make verify-phase4 (ocudubap0 <-> oaibap0 bidirectional UDP & SCTP)` | `phase4-routing:f1ap.procedureCode==1&&f1ap.BAPAddress`, `phase4-routing:f1ap.procedureCode==34`, `phase4-routing:mac-nr.lcid==33` | **VERIFIED** |
+| P4 | `REQ-IAB-ROUTE-001` | TS 38.401 | `cu_cp_iab_routing_test`, `cu_cp_iab_f1_e1_test`, `cu_cp_unit_config_validator_test` | `du_high_cu_iab_routing_test`, `make verify-phase4 (CU-CP dynamic topology & F1AP proc 32 BAPMappingConfiguration)` | `phase4-routing:ngap.IAB_Supported`, `phase4-routing:ngap.procedureCode==15&&ngap.IABNodeIndication`, `phase4-routing:f1ap.procedureCode==32`, `phase4-routing:f1ap.BHChannels_ToBeSetupMod_List||f1ap.BHChannels_ToBeSetup_List`, `phase4-routing:f1ap.procedureCode==12` | **VERIFIED** |
 | P5 | `REQ-IAB-F1BH-001` | TS 38.470 | — | — | — | **PLANNED** |
 | P5 | `REQ-IAB-NODE-001` | TS 38.401 | — | — | — | **PLANNED** |
 | P6 | `REQ-IAB-MHOP-001` | TS 38.401 | — | — | — | **PLANNED** |

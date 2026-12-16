@@ -512,11 +512,34 @@ requirements:
     title: Dynamic CU-CP IAB Topology Graph & loop-free multi-path route calculator
     description: Maintain live topology graph of Donor-DUs and IAB-nodes; dynamically allocate 10-bit BAP addresses and compute primary + disjoint backup loop-free BAP Routing IDs and BH-RLC mappings with zero static routes.
     components: [ocucp]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
-    integration_tests: []
-    pcap_assertions: []
+    status: VERIFIED
+    code_refs:
+      - src/ocudu/lib/cu_cp/iab/iab_topology_manager.h
+      - src/ocudu/lib/cu_cp/iab/iab_topology_manager.cpp
+      - src/ocudu/lib/cu_cp/iab/iab_route_calculator.h
+      - src/ocudu/lib/cu_cp/iab/iab_route_calculator.cpp
+      - src/ocudu/lib/cu_cp/routines/iab/iab_integration_routine.h
+      - src/ocudu/lib/cu_cp/routines/iab/iab_integration_routine.cpp
+      - src/ocudu/lib/cu_cp/routines/iab/iab_route_update_routine.h
+      - src/ocudu/lib/cu_cp/routines/iab/iab_route_update_routine.cpp
+      - src/ocudu/lib/cu_cp/cu_cp_impl.h
+      - src/ocudu/lib/cu_cp/cu_cp_impl.cpp
+      - src/ocudu/lib/cu_cp/du_processor/du_processor_impl.h
+      - src/ocudu/lib/cu_cp/du_processor/du_processor_impl.cpp
+      - src/ocudu/apps/units/o_cu_cp/cu_cp/cu_cp_unit_config_validator.cpp
+    unit_tests:
+      - cu_cp_iab_routing_test
+      - cu_cp_iab_f1_e1_test
+      - cu_cp_unit_config_validator_test
+    integration_tests:
+      - du_high_cu_iab_routing_test
+      - "make verify-phase4 (CU-CP dynamic topology & F1AP proc 32 BAPMappingConfiguration)"
+    pcap_assertions:
+      - "phase4-routing:ngap.IAB_Supported"
+      - "phase4-routing:ngap.procedureCode==15&&ngap.IABNodeIndication"
+      - "phase4-routing:f1ap.procedureCode==32"
+      - "phase4-routing:f1ap.BHChannels_ToBeSetupMod_List||f1ap.BHChannels_ToBeSetup_List"
+      - "phase4-routing:f1ap.procedureCode==12"
 
   - id: REQ-IAB-DDU-001
     release: Rel-16
@@ -525,12 +548,44 @@ requirements:
     clauses: ["§6.11.2", "§8.12"]
     title: Donor-DU TNL IP pool allocation and IP-to-BAP adaptation bridge
     description: Allocate routable TNL IPv4/IPv6 addresses on F1AP IAB TNL Address Request and bridge wired F1-C/F1-U/OAM IP traffic between Donor-CU and wireless BAP/BH-RLC via ocudubap0.
-    components: [odu]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
-    integration_tests: []
-    pcap_assertions: []
+    components: [odu, workspace]
+    status: VERIFIED
+    code_refs:
+      - src/ocudu/include/ocudu/bap/bap_entity.h
+      - src/ocudu/lib/bap/bap_entity.cpp
+      - src/ocudu/include/ocudu/du/du_high/du_high_configuration.h
+      - src/ocudu/include/ocudu/du/du_high/du_manager/du_manager.h
+      - src/ocudu/include/ocudu/du/du_high/du_manager/du_manager_params.h
+      - src/ocudu/lib/du/du_high/iab/du_bap_tun_bridge.h
+      - src/ocudu/lib/du/du_high/iab/du_bap_tun_bridge.cpp
+      - src/ocudu/lib/du/du_high/iab/du_iab_manager.h
+      - src/ocudu/lib/du/du_high/iab/du_iab_manager.cpp
+      - src/ocudu/lib/du/du_high/du_high_impl.cpp
+      - src/ocudu/lib/du/du_high/adapters/f1ap_adapters.h
+      - src/ocudu/lib/du/du_high/du_manager/du_manager_impl.h
+      - src/ocudu/lib/du/du_high/du_manager/du_manager_impl.cpp
+      - src/ocudu/lib/du/du_high/du_manager/procedures/du_setup_procedure.cpp
+      - src/ocudu/lib/du/du_high/du_manager/procedures/ue_configuration_procedure.cpp
+      - src/ocudu/lib/du/du_high/du_manager/du_ue/du_ue_manager.h
+      - src/ocudu/lib/du/du_high/du_manager/du_ue/du_ue_manager.cpp
+      - src/ocudu/apps/units/flexible_o_du/o_du_high/du_high/du_high_config.h
+      - src/ocudu/apps/units/flexible_o_du/o_du_high/du_high/du_high_config_cli11_schema.cpp
+      - src/ocudu/apps/units/flexible_o_du/o_du_high/du_high/du_high_config_translators.cpp
+      - src/ocudu/apps/units/flexible_o_du/o_du_high/du_high/du_high_config_validator.cpp
+      - src/ocudu/apps/units/flexible_o_du/o_du_high/du_high/du_high_config_yaml_writer.cpp
+      - docker-compose.yml
+      - configs/ocudu/du_zmq_iab_donor.yml
+      - scripts/run_phase4_routing.py
+    unit_tests:
+      - du_iab_bap_test
+      - du_high_config_validator_test
+    integration_tests:
+      - du_high_cu_iab_routing_test
+      - "make verify-phase4 (ocudubap0 <-> oaibap0 bidirectional UDP & SCTP)"
+    pcap_assertions:
+      - "phase4-routing:f1ap.procedureCode==1&&f1ap.BAPAddress"
+      - "phase4-routing:f1ap.procedureCode==34"
+      - "phase4-routing:mac-nr.lcid==33"
 
   # ============================================================================
   # Phase 5: Colocated IAB-Node SHM/IPC Bus & 1-Hop End-to-End IAB over ZMQ
