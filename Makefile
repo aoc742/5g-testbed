@@ -1,10 +1,10 @@
 SHELL := /usr/bin/env bash
 COMPOSE := docker compose
 
-.PHONY: help env clone images up down ps check-sctp \
+.PHONY: help env clone images up down down-2hop ps check-sctp \
         build-ocudu build-duranta build-all \
         test-ocudu test-duranta test-broker test-all verify-traceability sync-traceability verify-pcap e2e-baseline \
-        verify-phase3 verify-phase4 verify-phase5 status-all commit-phase push-all \
+        verify-phase3 verify-phase4 verify-phase5 phase6-2hop verify-phase6 status-all commit-phase push-all \
         run-cu-cp run-cu-up run-du run-ue \
         logs-core ping-test \
         shell-core shell-cu-cp shell-cu-up shell-du shell-ue
@@ -61,6 +61,9 @@ up:
 
 down:
 	$(COMPOSE) down
+
+down-2hop:
+	$(COMPOSE) -f docker-compose.iab-2hop.yml down --remove-orphans
 
 ps:
 	$(COMPOSE) ps
@@ -120,6 +123,14 @@ verify-phase5:
 	$(MAKE) test-ocudu OCUDU_TEST_TARGETS="bap_test du_iab_ipc_test du_iab_manager_test du_iab_bap_test du_manager_procedure_test e1ap_cu_cp_test e1ap_cu_up_test cu_cp_iab_f1_e1_test cu_up_test du_high_cu_iab_routing_test du_high_config_validator_test mac_test scheduler_test du_bearer_test" OCUDU_TEST_REGEX="^(du_high_config_validator_test|(bap_test|du_iab_ipc_test|du_iab_manager_test|du_iab_bap_test|await_all_ues_tester|du_manager_du_config_update_test|du_manager_du_rrm_config_update_test|du_manager_value_tag_test|du_pws_broadcast_procedure_.*|du_cell_lock_test|du_iab_procedure_test|du_positioning_.*|du_ue_e_cid_measurement_procedure_test|e1ap_cu_cp_.*|e1ap_cu_up_test|cu_cp_iab_f1_e1_test|cu_up_test|du_high_cu_iab_routing_test)\..*)$$"
 	$(MAKE) test-duranta DURANTA_TEST_TARGETS="test_nr_bap test_nr_bap_ipc nr_rrc_iab_test" DURANTA_TEST_REGEX="test_nr_bap|test_nr_bap_ipc|nr_rrc_iab_test"
 	python3 scripts/run_phase5_1hop.py
+
+phase6-2hop:
+	python3 scripts/run_phase6_2hop.py
+
+verify-phase6:
+	$(MAKE) test-ocudu OCUDU_TEST_TARGETS="bap_test rlc_tx_am_test du_iab_ipc_test du_iab_manager_test du_iab_bap_test ue_manager_test du_ue_config_test du_manager_procedure_test cu_cp_iab_routing_test cu_cp_iab_f1_e1_test du_high_cu_iab_routing_test cu_cp_test" OCUDU_TEST_REGEX="^((bap_test|rlc_tx_am_test_each_sn_size/rlc_tx_am_test|rlc_tx_am_test_each_sn_size_no_window_segments/rlc_tx_am_test_no_window_segments|du_iab_ipc_test|du_iab_manager_test|du_iab_bap_test|du_ue_manager_tester|du_ue_manager_rlf_tester|ue_config_tester|await_all_ues_tester|du_manager_du_config_update_test|du_manager_du_rrm_config_update_test|du_manager_value_tag_test|du_pws_broadcast_procedure_.*|du_cell_lock_test|du_iab_procedure_test|du_positioning_.*|du_ue_e_cid_measurement_procedure_test|cu_cp_iab_routing_test|cu_cp_iab_f1_e1_test|du_high_cu_iab_routing_test|cu_cp_amf_pooling_test|cu_cp_connectivity_test|cu_cp_inactivity_notification_test|cu_cp_initial_context_setup_.*|cu_cp_inter_cu_.*|cu_cp_inter_du_.*|cu_cp_intra_.*|cu_cp_location_.*|cu_cp_eps_fallback_.*|cu_cp_mocn_test|cu_cp_ntn_tai_info_test|cu_cp_nrppa_test|cu_cp_paging_.*|cu_cp_write_replace_warning_.*|cu_cp_pdu_session_.*|cu_cp_redcap_pdu_session_setup_test|cu_cp_reestablishment_.*|cu_cp_rrc_inactive_.*|cu_cp_setup_.*|cu_cp_ue_context_release_test|cu_cp_ue_context_retrieval_test|cu_cp_xn_served_cells_test|cu_cp_xn_locked_cell_test|cu_cp_xnap_repository_test|cu_cp_area_of_interest_test)\..*)$$"
+	$(MAKE) test-duranta DURANTA_TEST_TARGETS="test_nr_bap test_nr_bap_ipc nr_rrc_iab_test test_nr_bh_rlc_bap test_nr_mac_iab_ce test_nr_uci_sss test_asn1_msg test_zmq_radio" DURANTA_TEST_REGEX="test_nr_bap|test_nr_bap_ipc|nr_rrc_iab_test|test_nr_bh_rlc_bap|test_nr_mac_iab_ce|test_nr_uci_sss|test_asn1_msg|test_zmq_radio"
+	python3 scripts/run_phase6_2hop.py
 
 status-all:
 	@for repo in . src/ocudu src/openairinterface5g; do \
