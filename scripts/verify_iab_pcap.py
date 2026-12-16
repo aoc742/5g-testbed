@@ -218,6 +218,134 @@ PROFILES: dict[str, list[PcapAssertion]] = {
             description="Hop-1 IAB-DU NR MAC PCAP activity serving Access-UE-1 (PCI=2)",
         ),
     ],
+    "phase6-2hop": [
+        PcapAssertion(
+            req_id="REQ-IAB-MHOP-001",
+            pcap_glob="*ngap*.pcap",
+            display_filter="ngap.IAB_Supported",
+            min_packets=1,
+            description="NGAP NGSetupResponse advertising IAB-Supported (TS 38.413)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MHOP-001",
+            pcap_glob="*ngap*.pcap",
+            display_filter="ngap.procedureCode == 15",
+            min_packets=3,
+            description="NGAP InitialUEMessage for IAB-MT-1, IAB-MT-2, and Access-UE-2 (TS 38.413)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MHOP-001",
+            pcap_glob="*ngap*.pcap",
+            display_filter="ngap.procedureCode == 15 && ngap.IABNodeIndication",
+            min_packets=2,
+            description="NGAP InitialUEMessage carrying IAB-Node-Indication for Hop-1 and Hop-2 IAB-MTs",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MHOP-001",
+            pcap_glob="*ngap*.pcap",
+            display_filter="ngap.procedureCode == 29",
+            min_packets=2,
+            description="NGAP PDUSessionResourceSetup Request/Response for Access-UE-2 ONLY (TS 38.413)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MHOP-001",
+            pcap_glob="cu_cp_e1ap.pcap",
+            display_filter="e1ap.procedureCode == 3",
+            min_packets=2,
+            description="E1AP GNB-CU-UP E1Setup handshake (TS 38.463)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MHOP-001",
+            pcap_glob="*e1ap*.pcap",
+            display_filter="e1ap.procedureCode == 24",
+            min_packets=2,
+            description="E1AP IAB UP TNL Address Update across 2-hop nodes & migration (TS 38.463)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MHOP-001",
+            pcap_glob="cu_cp_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 1",
+            min_packets=6,
+            description="F1Setup Request/Response from Donor-DU, Hop-1 IAB-DU, and Hop-2 IAB-DU",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MHOP-001",
+            pcap_glob="cu_cp_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 32",
+            min_packets=3,
+            description="F1AP BAPMappingConfiguration (proc 32) across 2-hop topology and parent migration",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIG-001",
+            pcap_glob="cu_cp_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 5 && (f1ap.BHChannels_ToBeSetupMod_List || f1ap.BHChannels_ToBeSetup_List)",
+            min_packets=1,
+            description="F1AP UEContextSetupRequest carrying BH-RLC channels for IAB-MT handover target",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIG-001",
+            pcap_glob="cu_cp_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 13 && nr-rrc.measurementReport_element",
+            min_packets=1,
+            description="F1AP ULRRCMessageTransfer carrying NR-RRC Event A3 MeasurementReport",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIG-001",
+            pcap_glob="cu_cp_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 5 && nr-rrc.reconfigurationWithSync_element",
+            min_packets=1,
+            description="F1AP UEContextSetupResponse DUtoCURRCContainer carrying NR-RRC reconfigurationWithSync for parent migration",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIG-001",
+            pcap_glob="cu_cp_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 7 && f1ap.RRCContainer",
+            min_packets=1,
+            description="F1AP UEContextModificationRequest carrying RRCContainer toward source DU for parent migration",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-RLF-001",
+            pcap_glob="cu_cp_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 11 && nr-rrc.rrcReestablishmentRequest_element",
+            min_packets=1,
+            description="F1AP InitialULRRCMessageTransfer carrying NR-RRC RRCReestablishmentRequest on BH RLF",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MHOP-001",
+            pcap_glob="du_hop1_2hop_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 1 && f1ap.BAPAddress",
+            min_packets=1,
+            description="Hop-1 IAB-DU F1SetupRequest carrying dynamic BAP address over wireless BH",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MHOP-001",
+            pcap_glob="du_hop2_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 1 && f1ap.BAPAddress",
+            min_packets=1,
+            description="Hop-2 IAB-DU F1SetupRequest carrying dynamic BAP address over 2-hop wireless BH",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MHOP-001",
+            pcap_glob="du_hop2_f1u.pcap",
+            display_filter="gtp",
+            min_packets=1,
+            description="Hop-2 IAB-DU F1-U GTP-U user-plane PDUs for Access-UE-2 over 2-hop wireless BH",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MHOP-001",
+            pcap_glob="du_hop1_2hop_mac.pcap",
+            display_filter="mac-nr.lcid == 33",
+            min_packets=1,
+            description="Hop-1 IAB-DU NR MAC PCAP carrying backhaul eLCID (LCID 33) PDUs for Hop-2",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MHOP-001",
+            pcap_glob="du_hop2_mac.pcap",
+            display_filter="mac-nr",
+            min_packets=1,
+            description="Hop-2 IAB-DU NR MAC PCAP activity serving Access-UE-2 (PCI=3)",
+        ),
+    ],
     "phase7-miab-interdonor": [
         PcapAssertion(
             req_id="REQ-IAB-MIAB-001",
@@ -252,7 +380,7 @@ def count_matching_packets(tshark_bin: str, pcap_path: Path, display_filter: str
 
 def get_profile_assertions(profile_name: str, allow_lab_open5gs: bool = False) -> list[PcapAssertion]:
     assertions = list(PROFILES[profile_name])
-    if profile_name in ("phase3-stage1", "phase4-routing", "phase5-1hop") and allow_lab_open5gs:
+    if profile_name in ("phase3-stage1", "phase4-routing", "phase5-1hop", "phase6-2hop") and allow_lab_open5gs:
         lab_assertions: list[PcapAssertion] = []
         for rule in assertions:
             if rule.display_filter == "ngap.IAB_Supported":
@@ -281,7 +409,7 @@ def run_profile(profile_name: str, pcap_dir: Path, allow_lab_open5gs: bool = Fal
     failures = 0
     mode_str = (
         " [lab-open5gs]"
-        if (profile_name in ("phase3-stage1", "phase4-routing", "phase5-1hop") and allow_lab_open5gs)
+        if (profile_name in ("phase3-stage1", "phase4-routing", "phase5-1hop", "phase6-2hop") and allow_lab_open5gs)
         else ""
     )
     print(f"Running PCAP verification profile '{profile_name}'{mode_str} on {pcap_dir}:")
@@ -356,8 +484,27 @@ def self_test() -> int:
         r.pcap_glob == "du_hop1_mac.pcap" and r.display_filter == "mac-nr" and r.min_packets == 1
         for r in PROFILES["phase5-1hop"]
     )
+    assert any(
+        r.pcap_glob == "cu_cp_f1ap.pcap" and r.display_filter == "f1ap.procedureCode == 1" and r.min_packets == 6
+        for r in PROFILES["phase6-2hop"]
+    )
+    assert any(
+        r.pcap_glob == "cu_cp_f1ap.pcap"
+        and r.display_filter == "f1ap.procedureCode == 5 && nr-rrc.reconfigurationWithSync_element"
+        for r in PROFILES["phase6-2hop"]
+    )
+    assert any(
+        r.pcap_glob == "cu_cp_f1ap.pcap"
+        and r.display_filter == "f1ap.procedureCode == 7 && f1ap.RRCContainer"
+        for r in PROFILES["phase6-2hop"]
+    )
+    assert any(
+        r.pcap_glob == "cu_cp_f1ap.pcap"
+        and r.display_filter == "f1ap.procedureCode == 13 && nr-rrc.measurementReport_element"
+        for r in PROFILES["phase6-2hop"]
+    )
     assert "f1ap.procedureCode == 32" in [r.display_filter for r in PROFILES["phase4-routing"]]
-    for prof in ("phase3-stage1", "phase4-routing", "phase5-1hop"):
+    for prof in ("phase3-stage1", "phase4-routing", "phase5-1hop", "phase6-2hop"):
         lab_rules = get_profile_assertions(prof, allow_lab_open5gs=True)
         assert any(r.display_filter == "ngap.procedureCode == 21" for r in lab_rules)
         assert any(r.display_filter == "ngap.procedureCode == 15 && ngap.IABNodeIndication" for r in lab_rules)
