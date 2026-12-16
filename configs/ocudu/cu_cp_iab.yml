@@ -1,0 +1,52 @@
+# OCUDU Donor CU-CP (ocucp) Configuration for Stage-1 IAB / Mobile-IAB Integration
+# Terminates N2 (NGAP -> Open5GS AMF), E1 (E1AP -> CU-UP), and F1-C (F1AP -> Donor DU)
+
+gnb_id: 411
+gnb_id_bit_length: 22
+
+cu_cp:
+  request_pdu_session_timeout: 40
+  inactivity_timer: 7200
+
+  # 3GPP Rel-16/17/18 IAB Donor CU-CP configuration
+  # Strict TS 38.413 authorization is enforced by default (iab_allow_unauth_open5gs: false).
+  # For unmodified Open5GS lab tests, override at launch with:
+  #   --cu_cp.iab.iab_allow_unauth_open5gs=true
+  iab:
+    enabled: true
+    mobile_iab_enabled: false
+    iab_allow_unauth_open5gs: false
+    default_bap_address: 1
+    f1_ip_pool_prefix: "10.53.3."
+
+  # N2 interface toward Open5GS AMF (SCTP port 38412)
+  amf:
+    addr: 10.53.1.2
+    port: 38412
+    bind_addr: 10.53.1.10
+    supported_tracking_areas:
+      - tac: 7
+        plmn_list:
+          - plmn: "00101"
+            tai_slice_support_list:
+              - sst: 1
+
+  # E1 interface toward OCUDU CU-UP (SCTP)
+  e1ap:
+    bind_addr: 10.53.1.10
+
+  # F1-C interface toward OCUDU Donor DU (SCTP port 38472)
+  f1ap:
+    bind_addr: 10.53.1.10
+
+log:
+  filename: /logs/ocudu/cu_cp.log
+  all_level: info
+
+pcap:
+  ngap_enable: true
+  ngap_filename: /pcaps/cu_cp_ngap.pcap
+  e1ap_enable: true
+  e1ap_filename: /pcaps/cu_cp_e1ap.pcap
+  f1ap_enable: true
+  f1ap_filename: /pcaps/cu_cp_f1ap.pcap

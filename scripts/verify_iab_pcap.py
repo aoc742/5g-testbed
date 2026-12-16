@@ -52,16 +52,33 @@ PROFILES: dict[str, list[PcapAssertion]] = {
         PcapAssertion(
             req_id="REQ-IAB-NGAP-001",
             pcap_glob="*ngap*.pcap",
-            display_filter="ngap.iAB_Supported || ngap.iABNodeIndication",
+            display_filter="ngap.IAB_Supported",
             min_packets=1,
-            description="NGAP IAB-Supported / IAB-Node-Indication signaling (TS 38.413)",
+            description="NGAP NGSetupResponse advertising IAB-Supported (TS 38.413)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NGAP-001",
+            pcap_glob="*ngap*.pcap",
+            display_filter="ngap.procedureCode == 15 && ngap.IABNodeIndication",
+            min_packets=1,
+            description="NGAP InitialUEMessage carrying IAB-Node-Indication (TS 38.413)",
         ),
         PcapAssertion(
             req_id="REQ-IAB-F1AP-001",
             pcap_glob="*f1ap*.pcap",
-            display_filter="f1ap.procedureCode == 49 || f1ap.procedureCode == 47",
+            display_filter=(
+                "f1ap.procedureCode == 32 || f1ap.procedureCode == 34 || "
+                "f1ap.procedureCode == 35 || f1ap.procedureCode == 90 || f1ap.procedureCode == 91"
+            ),
             min_packets=1,
-            description="F1AP IAB TNL Address Allocation / BAP Mapping Configuration (TS 38.473)",
+            description="F1AP IAB/mIAB elementary procedures (32/34/35/90/91) (TS 38.473)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-F1AP-001",
+            pcap_glob="*f1ap*.pcap",
+            display_filter="f1ap.BHChannels_ToBeSetupMod_List || f1ap.BHChannels_ToBeSetup_List",
+            min_packets=1,
+            description="F1AP BH-RLC channel setup/modification in UE Context procedure (TS 38.473)",
         ),
     ],
     "phase5-1hop": [
@@ -75,7 +92,7 @@ PROFILES: dict[str, list[PcapAssertion]] = {
         PcapAssertion(
             req_id="REQ-IAB-E1AP-001",
             pcap_glob="*e1ap*.pcap",
-            display_filter="e1ap.procedureCode == 16",
+            display_filter="e1ap.procedureCode == 24",
             min_packets=1,
             description="E1AP IAB UP TNL Address Update (TS 38.463)",
         ),
@@ -100,15 +117,37 @@ def count_matching_packets(tshark_bin: str, pcap_path: Path, display_filter: str
     return sum(1 for line in res.stdout.splitlines() if line.strip())
 
 
-def run_profile(profile_name: str, pcap_dir: Path) -> int:
+def get_profile_assertions(profile_name: str, allow_lab_open5gs: bool = False) -> list[PcapAssertion]:
+    assertions = list(PROFILES[profile_name])
+    if profile_name == "phase3-stage1" and allow_lab_open5gs:
+        lab_assertions: list[PcapAssertion] = []
+        for rule in assertions:
+            if rule.display_filter == "ngap.IAB_Supported":
+                lab_assertions.append(
+                    PcapAssertion(
+                        req_id=rule.req_id,
+                        pcap_glob=rule.pcap_glob,
+                        display_filter="ngap.procedureCode == 21",
+                        min_packets=1,
+                        description="NGSetup handshake with unmodified Open5GS AMF (lab-compat mode)",
+                    )
+                )
+            else:
+                lab_assertions.append(rule)
+        return lab_assertions
+    return assertions
+
+
+def run_profile(profile_name: str, pcap_dir: Path, allow_lab_open5gs: bool = False) -> int:
     tshark_bin = shutil.which("tshark")
     if not tshark_bin:
         print("ERROR: 'tshark' not found in PATH. Install wireshark-common/tshark.", file=sys.stderr)
         return 2
 
-    assertions = PROFILES[profile_name]
+    assertions = get_profile_assertions(profile_name, allow_lab_open5gs=allow_lab_open5gs)
     failures = 0
-    print(f"Running PCAP verification profile '{profile_name}' on {pcap_dir}:")
+    mode_str = " [lab-open5gs]" if (profile_name == "phase3-stage1" and allow_lab_open5gs) else ""
+    print(f"Running PCAP verification profile '{profile_name}'{mode_str} on {pcap_dir}:")
 
     for rule in assertions:
         files = sorted(pcap_dir.glob(rule.pcap_glob))
@@ -148,6 +187,10 @@ def self_test() -> int:
         for rule in rules:
             assert rule.req_id.startswith("REQ-IAB-")
             assert rule.min_packets >= 1
+    assert "e1ap.procedureCode == 24" in [r.display_filter for r in PROFILES["phase5-1hop"]]
+    lab_rules = get_profile_assertions("phase3-stage1", allow_lab_open5gs=True)
+    assert any(r.display_filter == "ngap.procedureCode == 21" for r in lab_rules)
+    assert any(r.display_filter == "ngap.procedureCode == 15 && ngap.IABNodeIndication" for r in lab_rules)
     print(f"verify_iab_pcap.py self-test OK ({len(PROFILES)} profiles registered).")
     return 0
 
@@ -156,6 +199,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Verify 3GPP IAB PCAP conformance via tshark.")
     parser.add_argument("--profile", choices=sorted(PROFILES.keys()), help="Verification profile to run.")
     parser.add_argument("--pcap-dir", type=Path, default=Path("pcaps"), help="Directory containing PCAPs.")
+    parser.add_argument(
+        "--allow-lab-open5gs",
+        action="store_true",
+        help="Allow Open5GS lab-compat NGAP (AMF omits IAB-Supported while CU-CP sends IABNodeIndication).",
+    )
     parser.add_argument("--self-test", action="store_true", help="Validate profile definitions without PCAPs.")
     args = parser.parse_args()
 
@@ -163,7 +211,7 @@ def main() -> int:
         return self_test()
     if not args.profile:
         parser.error("Either --profile or --self-test is required.")
-    return run_profile(args.profile, args.pcap_dir)
+    return run_profile(args.profile, args.pcap_dir, allow_lab_open5gs=args.allow_lab_open5gs)
 
 
 if __name__ == "__main__":
