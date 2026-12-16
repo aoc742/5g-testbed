@@ -598,11 +598,26 @@ requirements:
     title: Colocated Duranta IAB-MT <-> OCUDU IAB-DU zero-copy SHM & Control UDS bus
     description: Bridge MT-BAP and DU-BAP with sub-100us POSIX SHM transit rings and a Unix Domain Control Socket carrying assigned F1 TNL IPs, BAP address, timing sync, H/S/NA, Pre-BSR, and BH RLF.
     components: [odu, duranta-ue]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
-    integration_tests: []
-    pcap_assertions: []
+    status: VERIFIED
+    code_refs:
+      - "src/ocudu/include/ocudu/iab/iab_mt_du_ipc.h"
+      - "src/ocudu/lib/du/du_high/iab/du_iab_ipc_client.h"
+      - "src/ocudu/lib/du/du_high/iab/du_iab_ipc_client.cpp"
+      - "src/ocudu/lib/du/du_high/iab/du_iab_manager.h"
+      - "src/ocudu/lib/du/du_high/iab/du_iab_manager.cpp"
+      - "src/ocudu/apps/du/du.cpp"
+      - "src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_ipc.h"
+      - "src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_ipc.c"
+      - "src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_entity.c"
+      - "docs/iab/architecture/03_colocated_mt_du_ipc.md"
+    unit_tests:
+      - "du_iab_ipc_test"
+      - "du_iab_manager_test"
+      - "test_nr_bap_ipc"
+    integration_tests:
+      - "make verify-phase5 (SHM attach + SCM_RIGHTS eventfd + zero-copy transit + dynamic bind)"
+    pcap_assertions:
+      - "phase5-1hop:f1ap.procedureCode==1"
 
   - id: REQ-IAB-F1BH-001
     release: Rel-16
@@ -612,11 +627,26 @@ requirements:
     title: End-to-end 1-hop F1-C (SCTP) and F1-U (GTP-U) over wireless BAP backhaul
     description: Establish OCUDU IAB-DU F1 Setup over Duranta IAB-MT wireless backhaul and pass end-to-end Access UE registration, PDU session, ping, and iperf3 traffic.
     components: [ocucp, ocuup, odu, duranta-ue, workspace]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
-    integration_tests: []
-    pcap_assertions: []
+    status: VERIFIED
+    code_refs:
+      - "docker-compose.iab-1hop.yml"
+      - "configs/broker/iab_1hop_1donor_1iab_1ue.conf"
+      - "configs/ocudu/du_zmq_iab_hop1.yml"
+      - "configs/duranta/ue_access_iab_hop1_zmq.conf"
+      - "scripts/run_phase5_1hop.py"
+    unit_tests:
+      - "cu_cp_iab_f1_e1_test"
+      - "du_high_cu_iab_routing_test"
+      - "du_high_config_validator_test"
+      - "scheduler_test"
+      - "nr_rrc_iab_test"
+    integration_tests:
+      - "make verify-phase5 (1-hop ZMQ F1-C/F1-U, ping 5/5 0% loss, iperf3 TCP 0.65 Mbps, UDP 1.49 Mbps)"
+    pcap_assertions:
+      - "phase5-1hop:f1ap.procedureCode==1"
+      - "phase5-1hop:f1ap.procedureCode==32"
+      - "phase5-1hop:e1ap.procedureCode==24"
+      - "phase5-1hop:ngap.procedureCode==29"
 
   # ============================================================================
   # Phase 6: Multi-Hop (2+ Hops), Dynamic Parent Switching, BH RLF & Flow Control
