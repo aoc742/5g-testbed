@@ -596,6 +596,148 @@ PROFILES: dict[str, list[PcapAssertion]] = {
             description="Hop-1 IAB-DU F1-U GTP-U user-plane PDUs for Access-UE-1 over ESP-protected wireless BH",
         ),
     ],
+    "phase8-nrdc": [
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="cu_cp_1*_ngap.pcap",
+            display_filter="ngap.IAB_Supported",
+            min_packets=1,
+            description="MN NGAP NGSetupResponse advertising IAB-Supported (TS 38.413)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="cu_cp_1*_ngap.pcap",
+            display_filter="ngap.procedureCode == 15 && ngap.IABNodeIndication",
+            min_packets=1,
+            description="MN NGAP InitialUEMessage carrying IAB-Node-Indication (TS 38.413)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="cu_cp_1*_ngap.pcap",
+            display_filter="ngap.procedureCode == 29",
+            min_packets=2,
+            description="MN NGAP PDUSessionResourceSetup Request/Response for Access-UE-1 (TS 38.413)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="cu_cp_1*_xnap.pcap",
+            display_filter="xnap.procedureCode == 7",
+            min_packets=2,
+            description="XnAP SNodeAddition Request/Acknowledge between MN CU-CP 1 and SN CU-CP 2 (TS 38.423)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="cu_cp_1*_xnap.pcap",
+            display_filter="xnap.procedureCode == 8",
+            min_packets=1,
+            description="XnAP SNodeReconfigurationComplete from MN CU-CP 1 to SN CU-CP 2 (TS 38.423)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="*xnap*.pcap",
+            display_filter="xnap.procedureCode == 15",
+            min_packets=1,
+            description="XnAP RRCTransfer (proc 15) carrying fast MCG recovery MCGFailureInformation-r16 (TS 38.423)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="*xnap*.pcap",
+            display_filter="xnap.procedureCode == 42",
+            min_packets=1,
+            description="XnAP ScgFailureTransfer (proc 42) from MN to SN on SCG failure (TS 38.423)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="donor_du_2*_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 34",
+            min_packets=2,
+            description="SN Donor-DU 2 F1AP IABTNLAddressRequest/Response (proc 34) provisioning SCG TNL IP (TS 38.473)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="cu_cp_*_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 1",
+            min_packets=6,
+            description="F1Setup Request/Response for Donor-DU 1, Donor-DU 2, and IAB-DU-1 (TS 38.473)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="cu_cp_*_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 32",
+            min_packets=3,
+            description="F1AP BAPMappingConfiguration (proc 32) across MN Donor-DU 1, SN Donor-DU 2, and IAB-DU-1 (TS 38.473)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="cu_cp_1*_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 12 && nr-rrc.mrdc_SecondaryCellGroupConfig",
+            min_packets=1,
+            description="F1AP DLRRCMessageTransfer carrying NR-RRC mrdc-SecondaryCellGroupConfig (TS 38.331)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="cu_cp_1*_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 13 && nr-rrc.scgFailureInformation_element",
+            min_packets=1,
+            description="F1AP ULRRCMessageTransfer carrying NR-RRC SCGFailureInformation (TS 38.331)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="cu_cp_*_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 13 && nr-rrc.mcgFailureInformation_r16_element",
+            min_packets=1,
+            description="F1AP ULRRCMessageTransfer carrying NR-RRC MCGFailureInformation-r16 over SCG SRB3 (TS 38.331)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="cu_cp_1*_e1ap.pcap",
+            display_filter="e1ap.procedureCode == 24",
+            min_packets=2,
+            description="E1AP IAB UP TNL Address Update (proc 24) for dual-path MCG+SCG DL F1-U steering (TS 38.463)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="cu_cp_1*_e1ap.pcap",
+            display_filter="e1ap.procedureCode == 28",
+            min_packets=1,
+            description="E1AP IABPSKNotification (proc 28) provisioning dual-IP IPsec PSK in Stage C (TS 38.463)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="iab_du*_f1u.pcap",
+            display_filter="gtp",
+            min_packets=1,
+            description="IAB-DU-1 F1-U GTP-U user-plane PDUs for Access-UE-1 across dual-parent backhaul",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="cu_cp_esp.pcap",
+            display_filter="esp",
+            min_packets=2,
+            description="Live TS 33.501 IPsec ESP tunnel packets protecting F1-C across dual-parent NR-DC (Stage C)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="cu_up_esp.pcap",
+            display_filter="esp",
+            min_packets=2,
+            description="Live TS 33.501 IPsec ESP tunnel packets protecting F1-U across dual-parent NR-DC (Stage C)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="donor_du_1*_mac.pcap",
+            display_filter="mac-nr.lcid == 33",
+            min_packets=1,
+            description="MCG Donor-DU 1 NR MAC PCAP carrying backhaul eLCID (LCID 33) PDUs (TS 38.321)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-NRDC-001",
+            pcap_glob="donor_du_2*_mac.pcap",
+            display_filter="mac-nr.lcid == 33",
+            min_packets=1,
+            description="SCG Donor-DU 2 NR MAC PCAP carrying backhaul eLCID (LCID 33) PDUs (TS 38.321)",
+        ),
+    ],
 }
 
 
@@ -626,6 +768,7 @@ LAB_OPEN5GS_PROFILES = (
     "phase6-2hop",
     "phase7-tdd",
     "phase7-miab-interdonor",
+    "phase8-nrdc",
     "phase9-ota-sec",
 )
 
@@ -817,6 +960,34 @@ def self_test() -> int:
     )
     phase9_lab_rules = get_profile_assertions("phase9-ota-sec", allow_lab_open5gs=True)
     assert any(r.display_filter == "ngap.procedureCode == 21" for r in phase9_lab_rules)
+    assert "xnap.procedureCode == 7" in [r.display_filter for r in PROFILES["phase8-nrdc"]]
+    assert "xnap.procedureCode == 8" in [r.display_filter for r in PROFILES["phase8-nrdc"]]
+    assert "xnap.procedureCode == 15" in [r.display_filter for r in PROFILES["phase8-nrdc"]]
+    assert "xnap.procedureCode == 42" in [r.display_filter for r in PROFILES["phase8-nrdc"]]
+    assert "f1ap.procedureCode == 34" in [r.display_filter for r in PROFILES["phase8-nrdc"]]
+    assert "e1ap.procedureCode == 24" in [r.display_filter for r in PROFILES["phase8-nrdc"]]
+    assert "e1ap.procedureCode == 28" in [r.display_filter for r in PROFILES["phase8-nrdc"]]
+    assert any(
+        r.pcap_glob == "donor_du_1*_mac.pcap" and r.display_filter == "mac-nr.lcid == 33" and r.min_packets >= 1
+        for r in PROFILES["phase8-nrdc"]
+    )
+    assert any(
+        r.pcap_glob == "donor_du_2*_mac.pcap" and r.display_filter == "mac-nr.lcid == 33" and r.min_packets >= 1
+        for r in PROFILES["phase8-nrdc"]
+    )
+    assert any(
+        r.pcap_glob == "cu_cp_1*_f1ap.pcap" and "nr-rrc.scgFailureInformation_element" in r.display_filter
+        for r in PROFILES["phase8-nrdc"]
+    )
+    assert any(
+        r.pcap_glob == "cu_cp_*_f1ap.pcap" and "nr-rrc.mcgFailureInformation_r16_element" in r.display_filter
+        for r in PROFILES["phase8-nrdc"]
+    )
+    assert "f1ap.procedureCode == 12 && nr-rrc.mrdc_SecondaryCellGroupConfig" in [
+        r.display_filter for r in PROFILES["phase8-nrdc"]
+    ]
+    phase8_lab_rules = get_profile_assertions("phase8-nrdc", allow_lab_open5gs=True)
+    assert any(r.display_filter == "ngap.procedureCode == 21" for r in phase8_lab_rules)
     print(f"verify_iab_pcap.py self-test OK ({len(PROFILES)} profiles registered).")
     return 0
 
