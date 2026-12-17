@@ -872,15 +872,76 @@ requirements:
     release: Rel-17
     phase: 8
     spec: TS 38.401
-    clauses: ["§6.11.4", "§8.15"]
+    clauses: ["§6.11.4", "§8.15", "TS 38.423 §8.3–8.4", "TS 38.331 §5.3.5.10/§5.7.3a–b", "TS 38.340 §5.2.1.2a"]
     title: NR-DC simultaneous dual-parent (MCG + SCG) IAB-MT backhaul & instant rerouting
-    description: Support concurrent MCG + SCG BH-RLC links in Duranta IAB-MT and OCUDU MN/SN CU-CP (via XnAP S-Node procedures), dual BAP addresses/paths, TDM/dual-RF coordination, and sub-50ms local MCG<->SCG failover on single-parent BH RLF.
-    components: [ocucp, ocuup, odu, duranta-ue]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
-    integration_tests: []
-    pcap_assertions: []
+    description: Support concurrent MCG + SCG BH-RLC links in Duranta IAB-MT and OCUDU MN/SN CU-CP (via XnAP S-Node procedures), dual BAP addresses/paths, Rel-17 header rewriting, inter-DU BAP transit, dual-CG IPsec/T_delta/RT compatibility, and sub-50ms local MCG<->SCG failover on single-parent BH RLF.
+    components: [ocucp, ocuup, odu, duranta-ue, workspace]
+    status: VERIFIED
+    code_refs:
+      - tools/zmq-rf-broker/src/channel_matrix.hpp
+      - tools/zmq-rf-broker/src/channel_matrix.cpp
+      - tools/zmq-rf-broker/tests/zmq_rf_broker_test.cpp
+      - docker-compose.iab-nrdc.yml
+      - configs/broker/iab_nrdc_2donor_1iab_1ue.conf
+      - configs/ocudu/cu_cp_nrdc_mn.yml
+      - configs/ocudu/cu_up_nrdc_mn.yml
+      - configs/ocudu/du_zmq_nrdc_mcg.yml
+      - configs/ocudu/cu_cp_nrdc_sn.yml
+      - configs/ocudu/du_zmq_nrdc_scg.yml
+      - configs/ocudu/du_zmq_nrdc_iab.yml
+      - configs/duranta/ue_nrdc_iab_mt_zmq.conf
+      - configs/duranta/ue_nrdc_access_zmq.conf
+      - scripts/run_phase8_nrdc.py
+      - scripts/verify_iab_pcap.py
+      - docs/iab/architecture/06_nrdc_dual_parent_design.md
+      - docs/iab/verification/conformance_checklists/phase8_checklist.md
+      - src/ocudu/lib/xnap/xnap_impl.cpp
+      - src/ocudu/lib/cu_cp/cu_cp_impl.cpp
+      - src/ocudu/lib/cu_cp/routines/iab/iab_nrdc_scg_routine.cpp
+      - src/ocudu/lib/bap/bap_entity.cpp
+      - src/ocudu/lib/du/du_high/iab/du_iab_manager.cpp
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_entity.c
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_ipc.c
+      - src/openairinterface5g/openair2/RRC/NR_UE/rrc_UE.c
+    unit_tests:
+      - zmq_rf_broker_test
+      - xnap_test
+      - cu_cp_iab_nrdc_test
+      - cu_cp_iab_routing_test
+      - cu_cp_iab_f1_e1_test
+      - du_high_cu_iab_routing_test
+      - du_iab_manager_test
+      - du_iab_ipc_test
+      - du_iab_bap_test
+      - bap_test
+      - bap_rt_determinism_test
+      - iab_ipsec_xfrm_test
+      - du_high_config_validator_test
+      - cu_cp_unit_config_validator_test
+      - nr_rrc_iab_test
+      - test_nr_bap
+      - test_nr_bap_ipc
+      - test_nr_bap_rt
+      - test_nr_bap_ipsec
+      - test_nr_mac_iab_ce
+    integration_tests:
+      - "make phase8-nrdc (Stages A/B1/B2/C/D passed: dual-DSCP MCG+SCG throughput, SCG & MCG cut < 50 ms NR failover with MCGFailureInformation-r16 over SCG SRB3 + XnAP Proc 15 + zero BH_RLF/RRCReestablishment, Phase 9 dual-IP IPsec ESP + T_delta residual < 1.5 us + BAP p99 < 200 us + late_tx=0, 20/20 phase8-nrdc PCAP assertions)"
+    pcap_assertions:
+      - "phase8-nrdc:xnap.procedureCode==7"
+      - "phase8-nrdc:xnap.procedureCode==8"
+      - "phase8-nrdc:xnap.procedureCode==15"
+      - "phase8-nrdc:xnap.procedureCode==42"
+      - "phase8-nrdc:f1ap.procedureCode==34"
+      - "phase8-nrdc:f1ap.procedureCode==1"
+      - "phase8-nrdc:f1ap.procedureCode==32"
+      - "phase8-nrdc:f1ap.procedureCode==12&&nr-rrc.mrdc_SecondaryCellGroupConfig"
+      - "phase8-nrdc:f1ap.procedureCode==13&&nr-rrc.scgFailureInformation_element"
+      - "phase8-nrdc:f1ap.procedureCode==13&&nr-rrc.mcgFailureInformation_r16_element"
+      - "phase8-nrdc:e1ap.procedureCode==24"
+      - "phase8-nrdc:e1ap.procedureCode==28"
+      - "phase8-nrdc:gtp"
+      - "phase8-nrdc:esp"
+      - "phase8-nrdc:mac-nr.lcid==33"
 
   # ============================================================================
   # Phase 9: Real-Time OTA Timing Alignment, Hardening & TS 33.501 IPsec Security
