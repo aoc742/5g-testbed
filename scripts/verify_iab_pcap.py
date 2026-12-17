@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import argparse
 import shutil
+import struct
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -346,13 +348,173 @@ PROFILES: dict[str, list[PcapAssertion]] = {
             description="Hop-2 IAB-DU NR MAC PCAP activity serving Access-UE-2 (PCI=3)",
         ),
     ],
+    "phase7-tdd": [
+        PcapAssertion(
+            req_id="REQ-IAB-TDD-001",
+            pcap_glob="*ngap*.pcap",
+            display_filter="ngap.procedureCode == 15 && ngap.IABNodeIndication",
+            min_packets=1,
+            description="NGAP InitialUEMessage carrying IAB-Node-Indication (TS 38.413)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-TDD-001",
+            pcap_glob="cu_cp_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 33",
+            min_packets=1,
+            description="F1AP GNBDUResourceConfiguration carrying IAB TDD H/S/NA slot configuration (proc 33, TS 38.473)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-TDD-001",
+            pcap_glob="cu_cp_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 4",
+            min_packets=1,
+            description="F1AP GNB-CU Configuration Update carrying IAB-STC-Info / barring (proc 4, TS 38.473)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-TDD-001",
+            pcap_glob="cu_cp_f1ap.pcap",
+            display_filter=(
+                "f1ap.procedureCode == 12 && nr-rrc.rrcReconfiguration_element && "
+                "(nr-rrc.availabilityIndicator_r16 || nr-rrc.iab_ResourceConfigToAddModList_r17 || "
+                "nr-rrc.dci_Format2_5_r16_element)"
+            ),
+            min_packets=1,
+            description="F1AP DLRRCMessageTransfer carrying RRC DCI 2_5 / AvailabilityIndicator / IAB-ResourceConfig-r17 IEs (TS 38.331)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-TDD-001",
+            pcap_glob="du_mac.pcap",
+            display_filter="mac-nr.lcid == 34 && mac-nr.direction == 0",
+            min_packets=1,
+            description="Donor-DU NR MAC UL PCAP carrying 1-octet eLCID Desired Guard Symbols / Pre-emptive BSR subPDUs (LCID 34)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-TDD-001",
+            pcap_glob="du_mac.pcap",
+            display_filter="mac-nr.lcid == 34 && mac-nr.direction == 1",
+            min_packets=1,
+            description="Donor-DU NR MAC DL PCAP carrying 1-octet eLCID Provided Guard Symbols MAC CE (LCID 34)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-TDD-001",
+            pcap_glob="du_hop1_f1u.pcap",
+            display_filter="gtp",
+            min_packets=1,
+            description="Hop-1 IAB-DU F1-U GTP-U user-plane traffic over H/S/NA-multiplexed wireless BH",
+        ),
+    ],
     "phase7-miab-interdonor": [
         PcapAssertion(
             req_id="REQ-IAB-MIAB-001",
             pcap_glob="*xnap*.pcap",
-            display_filter="xnap",
+            display_filter="xnap.procedureCode == 17",
+            min_packets=2,
+            description="XnAP XnSetup Request/Response between Donor-CU 1 and Donor-CU 2 (TS 38.423)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIAB-001",
+            pcap_glob="*xnap*.pcap",
+            display_filter="xnap.procedureCode == 0",
+            min_packets=2,
+            description="XnAP HandoverPreparation (Request/Ack) with mIAB context (TS 38.423)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIAB-001",
+            pcap_glob="*xnap*.pcap",
+            display_filter="xnap.procedureCode == 44",
+            min_packets=2,
+            description="XnAP IABTransportMigrationManagement Request/Response (proc 44, TS 38.423)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIAB-001",
+            pcap_glob="*xnap*.pcap",
+            display_filter="xnap.procedureCode == 44 && xnap.iABAllocatedTNLAddress_List",
             min_packets=1,
-            description="XnAP inter-donor mIAB transport migration signaling (TS 38.423)",
+            description="XnAP IABTransportMigrationManagementResponse carrying allocated TNL address list (proc 44, TS 38.423)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIAB-001",
+            pcap_glob="*xnap*.pcap",
+            display_filter="xnap.procedureCode == 45",
+            min_packets=2,
+            description="XnAP IABTransportMigrationModification Request/Response (proc 45, TS 38.423)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIAB-001",
+            pcap_glob="*xnap*.pcap",
+            display_filter="xnap.procedureCode == 46",
+            min_packets=2,
+            description="XnAP IABResourceCoordination Request/Response (proc 46, TS 38.423)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIAB-001",
+            pcap_glob="cu_cp_1_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 1",
+            min_packets=6,
+            description="F1Setup Request/Response at Donor-CU 1 (Donor-DU 1 + initial mIAB-DU + controlled rebind)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIAB-001",
+            pcap_glob="cu_cp_1_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 90",
+            min_packets=1,
+            description="F1AP MIABF1SetupTriggering (proc 90) at Donor-CU 1 (TS 38.473)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIAB-001",
+            pcap_glob="cu_cp_1_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 91",
+            min_packets=1,
+            description="F1AP MIABF1SetupOutcomeNotification (proc 91) at Donor-CU 1 (TS 38.473)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIAB-001",
+            pcap_glob="cu_cp_2_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 34",
+            min_packets=2,
+            description="F1AP IABTNLAddressAllocation (proc 34) on Target Donor-DU 2 (TS 38.473)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIAB-001",
+            pcap_glob="cu_cp_2_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 32",
+            min_packets=2,
+            description="F1AP BAPMappingConfiguration (proc 32) non-F1-terminating routing on Donor-DU 2 (TS 38.473)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIAB-001",
+            pcap_glob="cu_cp_2_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 5 && (f1ap.BHChannels_ToBeSetupMod_List || f1ap.BHChannels_ToBeSetup_List)",
+            min_packets=1,
+            description="F1AP UEContextSetupRequest carrying BH-RLC channels on Target Donor-DU 2 (TS 38.473)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIAB-001",
+            pcap_glob="cu_cp_1_e1ap.pcap",
+            display_filter="e1ap.procedureCode == 24",
+            min_packets=4,
+            description="E1AP IAB UP TNL Address Update (initial 10.53.3.x + migration 10.53.4.y, proc 24, TS 38.463)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIAB-001",
+            pcap_glob="miab_du_f1u.pcap",
+            display_filter="gtp",
+            min_packets=1,
+            description="Anchored mIAB-DU F1-U GTP-U user-plane PDUs (Access-UE traffic over mIAB backhaul)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIAB-001",
+            pcap_glob="cu_cp_1_ngap.pcap",
+            display_filter="ngap.procedureCode == 15 && ngap.IABNodeIndication",
+            min_packets=1,
+            description="NGAP InitialUEMessage carrying IAB-Node-Indication at Donor-CU 1 (TS 38.413)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-MIAB-001",
+            pcap_glob="cu_cp_2_ngap.pcap",
+            display_filter="ngap.procedureCode == 25",
+            min_packets=2,
+            description="NGAP PathSwitchRequest / Acknowledge at Target Donor-CU 2 after XnAP handover (TS 38.413)",
         ),
     ],
 }
@@ -378,9 +540,19 @@ def count_matching_packets(tshark_bin: str, pcap_path: Path, display_filter: str
     return sum(1 for line in res.stdout.splitlines() if line.strip())
 
 
+LAB_OPEN5GS_PROFILES = (
+    "phase3-stage1",
+    "phase4-routing",
+    "phase5-1hop",
+    "phase6-2hop",
+    "phase7-tdd",
+    "phase7-miab-interdonor",
+)
+
+
 def get_profile_assertions(profile_name: str, allow_lab_open5gs: bool = False) -> list[PcapAssertion]:
     assertions = list(PROFILES[profile_name])
-    if profile_name in ("phase3-stage1", "phase4-routing", "phase5-1hop", "phase6-2hop") and allow_lab_open5gs:
+    if profile_name in LAB_OPEN5GS_PROFILES and allow_lab_open5gs:
         lab_assertions: list[PcapAssertion] = []
         for rule in assertions:
             if rule.display_filter == "ngap.IAB_Supported":
@@ -409,7 +581,7 @@ def run_profile(profile_name: str, pcap_dir: Path, allow_lab_open5gs: bool = Fal
     failures = 0
     mode_str = (
         " [lab-open5gs]"
-        if (profile_name in ("phase3-stage1", "phase4-routing", "phase5-1hop", "phase6-2hop") and allow_lab_open5gs)
+        if (profile_name in LAB_OPEN5GS_PROFILES and allow_lab_open5gs)
         else ""
     )
     print(f"Running PCAP verification profile '{profile_name}'{mode_str} on {pcap_dir}:")
@@ -508,8 +680,91 @@ def self_test() -> int:
         lab_rules = get_profile_assertions(prof, allow_lab_open5gs=True)
         assert any(r.display_filter == "ngap.procedureCode == 21" for r in lab_rules)
         assert any(r.display_filter == "ngap.procedureCode == 15 && ngap.IABNodeIndication" for r in lab_rules)
+    assert any(
+        r.pcap_glob == "cu_cp_f1ap.pcap"
+        and "nr-rrc.availabilityIndicator_r16" in r.display_filter
+        and "nr-rrc.iab_ResourceConfigToAddModList_r17" in r.display_filter
+        and "nr-rrc.dci_Format2_5_r16_element" in r.display_filter
+        for r in PROFILES["phase7-tdd"]
+    )
+    assert "f1ap.procedureCode == 33" in [r.display_filter for r in PROFILES["phase7-tdd"]]
+    assert "f1ap.procedureCode == 4" in [r.display_filter for r in PROFILES["phase7-tdd"]]
+    assert "mac-nr.lcid == 34 && mac-nr.direction == 0" in [r.display_filter for r in PROFILES["phase7-tdd"]]
+    assert "mac-nr.lcid == 34 && mac-nr.direction == 1" in [r.display_filter for r in PROFILES["phase7-tdd"]]
+    assert "xnap.procedureCode == 17" in [r.display_filter for r in PROFILES["phase7-miab-interdonor"]]
+    assert "xnap.procedureCode == 44" in [r.display_filter for r in PROFILES["phase7-miab-interdonor"]]
+    assert "xnap.procedureCode == 44 && xnap.iABAllocatedTNLAddress_List" in [
+        r.display_filter for r in PROFILES["phase7-miab-interdonor"]
+    ]
+    assert "xnap.procedureCode == 45" in [r.display_filter for r in PROFILES["phase7-miab-interdonor"]]
+    assert "xnap.procedureCode == 46" in [r.display_filter for r in PROFILES["phase7-miab-interdonor"]]
+    assert "f1ap.procedureCode == 90" in [r.display_filter for r in PROFILES["phase7-miab-interdonor"]]
+    assert "f1ap.procedureCode == 91" in [r.display_filter for r in PROFILES["phase7-miab-interdonor"]]
+    assert any(
+        r.pcap_glob == "cu_cp_1_f1ap.pcap" and r.display_filter == "f1ap.procedureCode == 1" and r.min_packets == 6
+        for r in PROFILES["phase7-miab-interdonor"]
+    )
+    assert any(
+        r.pcap_glob == "miab_du_f1u.pcap" and r.display_filter == "gtp" and r.min_packets >= 1
+        for r in PROFILES["phase7-miab-interdonor"]
+    )
+    assert any(
+        r.pcap_glob == "cu_cp_1_e1ap.pcap" and r.display_filter == "e1ap.procedureCode == 24" and r.min_packets >= 4
+        for r in PROFILES["phase7-miab-interdonor"]
+    )
+    assert "ngap.procedureCode == 25" in [r.display_filter for r in PROFILES["phase7-miab-interdonor"]]
+    assert "e1ap.procedureCode == 24" in [r.display_filter for r in PROFILES["phase7-miab-interdonor"]]
+    for prof in ("phase7-tdd", "phase7-miab-interdonor"):
+        lab_rules = get_profile_assertions(prof, allow_lab_open5gs=True)
+        assert len(lab_rules) == len(PROFILES[prof])
     print(f"verify_iab_pcap.py self-test OK ({len(PROFILES)} profiles registered).")
     return 0
+
+
+def validate_filters() -> int:
+    tshark_bin = shutil.which("tshark")
+    if not tshark_bin:
+        print("ERROR: 'tshark' not found in PATH. Install wireshark-common/tshark.", file=sys.stderr)
+        return 2
+
+    failures = 0
+    seen: set[str] = set()
+    pcap_header = struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1)
+    with tempfile.NamedTemporaryFile(suffix=".pcap", delete=True) as tmp:
+        tmp.write(pcap_header)
+        tmp.flush()
+        for prof, rules in PROFILES.items():
+            for rule in rules:
+                if rule.display_filter in seen:
+                    continue
+                seen.add(rule.display_filter)
+                cmd = [
+                    tshark_bin,
+                    "--enable-heuristic",
+                    "mac_nr_udp",
+                    "-r",
+                    tmp.name,
+                    "-Y",
+                    rule.display_filter,
+                ]
+                res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+                if res.returncode != 0:
+                    print(f"  [INVALID] ({prof}) '{rule.display_filter}': {res.stderr.strip()}")
+                    failures += 1
+
+    if failures == 0:
+        print(f"All {len(seen)} unique PCAP display filters validated against {tshark_bin}.")
+        return 0
+
+    g_res = subprocess.run([tshark_bin, "-G", "fields"], capture_output=True, text=True, check=False)
+    if g_res.returncode == 0:
+        keywords = ("availability", "iab", "miab", "dci_format2_5", "mac-nr.", "xnap.", "ngap.")
+        print("Candidate Wireshark fields matching keywords:")
+        for line in g_res.stdout.splitlines():
+            low = line.lower()
+            if any(k in low for k in ("availabilityindicator", "iab_resource", "dci_format2_5", "iaballocatedtnl", "mobileiab", "iabnode")):
+                print("  " + line)
+    return 1
 
 
 def main() -> int:
@@ -522,12 +777,19 @@ def main() -> int:
         help="Allow Open5GS lab-compat NGAP (AMF omits IAB-Supported while CU-CP sends IABNodeIndication).",
     )
     parser.add_argument("--self-test", action="store_true", help="Validate profile definitions without PCAPs.")
+    parser.add_argument(
+        "--validate-filters",
+        action="store_true",
+        help="Validate every display filter across all profiles using tshark.",
+    )
     args = parser.parse_args()
 
     if args.self_test:
         return self_test()
+    if args.validate_filters:
+        return validate_filters()
     if not args.profile:
-        parser.error("Either --profile or --self-test is required.")
+        parser.error("Either --profile, --validate-filters, or --self-test is required.")
     return run_profile(args.profile, args.pcap_dir, allow_lab_open5gs=args.allow_lab_open5gs)
 
 
