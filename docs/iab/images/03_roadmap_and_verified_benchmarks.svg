@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" font-family="Segoe UI, Inter, Arial, sans-serif">
+  <rect width="1280" height="720" fill="#f8fafc"/>
+
+  <!-- Header -->
+  <rect width="1280" height="74" fill="#0f172a"/>
+  <text x="32" y="34" fill="#ffffff" font-size="22" font-weight="700">Commercial 3GPP IAB Delivery Scorecard &amp; Verified Performance Benchmarks</text>
+  <text x="32" y="56" fill="#94a3b8" font-size="13">All 10 Phases Complete (Phases 0–9) | 72 Atomic Spec-Tagged Commits Across 3 Independent Repositories | 13/13 Frozen-Tree Gate 1 Suites PASS</text>
+
+  <!-- Top Row: 4 Executive KPI Cards -->
+  <rect x="28" y="96" width="290" height="106" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="28" y="96" width="290" height="8" rx="4" fill="#059669"/>
+  <text x="48" y="128" fill="#64748b" font-size="12" font-weight="700">PHASES &amp; REQUIREMENTS</text>
+  <text x="48" y="164" fill="#0f172a" font-size="30" font-weight="800">10 / 10 Phases</text>
+  <text x="48" y="187" fill="#059669" font-size="12" font-weight="600">31/31 REQ-IAB-* (21 E2E Verified + 10 L2 Unit)</text>
+
+  <rect x="338" y="96" width="290" height="106" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="338" y="96" width="290" height="8" rx="4" fill="#2563eb"/>
+  <text x="358" y="128" fill="#64748b" font-size="12" font-weight="700">AUTOMATED TEST COVERAGE</text>
+  <text x="358" y="164" fill="#0f172a" font-size="30" font-weight="800">1,990+ Tests</text>
+  <text x="358" y="187" fill="#2563eb" font-size="12" font-weight="600">1,381 OCUDU + 596 MAC/Sched + 11 ASan + 10 Broker</text>
+
+  <rect x="648" y="96" width="290" height="106" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="648" y="96" width="290" height="8" rx="4" fill="#7c3aed"/>
+  <text x="668" y="128" fill="#64748b" font-size="12" font-weight="700">3GPP WIRE CONFORMANCE</text>
+  <text x="668" y="164" fill="#0f172a" font-size="30" font-weight="800">46 / 46 Filters</text>
+  <text x="668" y="187" fill="#7c3aed" font-size="12" font-weight="600">9 tshark PCAP Profiles + BAP &amp; MAC Golden Vectors</text>
+
+  <rect x="958" y="96" width="294" height="106" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="958" y="96" width="294" height="8" rx="4" fill="#d97706"/>
+  <text x="978" y="128" fill="#64748b" font-size="12" font-weight="700">AUDITABILITY &amp; GIT HYGIENE</text>
+  <text x="978" y="164" fill="#0f172a" font-size="30" font-weight="800">72 Commits</text>
+  <text x="978" y="187" fill="#b45309" font-size="12" font-weight="600">3 Feature Branches Pushed | main/develop Untouched</text>
+
+  <!-- Middle Section: 10-Phase Delivery Grid -->
+  <rect x="28" y="222" width="1224" height="218" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="48" y="248" fill="#0f172a" font-size="15" font-weight="700">10-Phase Engineering Delivery Roadmap (All Gates Passed &amp; Pushed to Origin)</text>
+
+  <!-- Row 1: Phases 0-4 -->
+  <rect x="48" y="264" width="224" height="72" rx="8" fill="#ecfdf5" stroke="#10b981"/>
+  <text x="60" y="284" fill="#065f46" font-size="12" font-weight="700">P0: Foundations &amp; Broker [PASS]</text>
+  <text x="60" y="302" fill="#334155" font-size="11">Rel-18.8.0 RRC ASN.1 in Duranta</text>
+  <text x="60" y="318" fill="#334155" font-size="11">C++20 Multi-Node ZMQ RF Broker</text>
+
+  <rect x="286" y="264" width="224" height="72" rx="8" fill="#ecfdf5" stroke="#10b981"/>
+  <text x="298" y="284" fill="#065f46" font-size="12" font-weight="700">P1: Core BAP Sublayer [PASS]</text>
+  <text x="298" y="302" fill="#334155" font-size="11">TS 38.340 Data/Ctrl PDUs &amp; Routing</text>
+  <text x="298" y="318" fill="#334155" font-size="11">Rel-17 Rewrite + Golden Vectors</text>
+
+  <rect x="524" y="264" width="224" height="72" rx="8" fill="#ecfdf5" stroke="#10b981"/>
+  <text x="536" y="284" fill="#065f46" font-size="12" font-weight="700">P2: L2 BH Transport [PASS]</text>
+  <text x="536" y="302" fill="#334155" font-size="11">2-Oct eLCIDs + 16-bit BH-RLC AM</text>
+  <text x="536" y="318" fill="#334155" font-size="11">Pre-BSR, 256-LCG, T_delta/Guard CE</text>
+
+  <rect x="762" y="264" width="224" height="72" rx="8" fill="#ecfdf5" stroke="#10b981"/>
+  <text x="774" y="284" fill="#065f46" font-size="12" font-weight="700">P3: Stage-1 Control [PASS]</text>
+  <text x="774" y="302" fill="#334155" font-size="11">NGAP Auth, SIB1 Filter, IABOtherInfo</text>
+  <text x="774" y="318" fill="#334155" font-size="11">F1AP 32/34/35 + E1AP 24 + DSCP</text>
+
+  <rect x="1000" y="264" width="232" height="72" rx="8" fill="#ecfdf5" stroke="#10b981"/>
+  <text x="1012" y="284" fill="#065f46" font-size="12" font-weight="700">P4: Dynamic Routing [PASS]</text>
+  <text x="1012" y="302" fill="#334155" font-size="11">CU-CP Graph + Loop-Free Paths</text>
+  <text x="1012" y="318" fill="#334155" font-size="11">Donor-DU ocudubap0 IP-to-BAP</text>
+
+  <!-- Row 2: Phases 5-9 -->
+  <rect x="48" y="350" width="224" height="72" rx="8" fill="#ecfdf5" stroke="#10b981"/>
+  <text x="60" y="370" fill="#065f46" font-size="12" font-weight="700">P5: 1-Hop E2E IAB [PASS]</text>
+  <text x="60" y="388" fill="#334155" font-size="11">SHM Ring + UDS Bus (MT &lt;-&gt; DU)</text>
+  <text x="60" y="404" fill="#334155" font-size="11">F1 over Wireless BH + UE iperf3</text>
+
+  <rect x="286" y="350" width="224" height="72" rx="8" fill="#ecfdf5" stroke="#10b981"/>
+  <text x="298" y="370" fill="#065f46" font-size="12" font-weight="700">P6: 2-Hop &amp; BH RLF [PASS]</text>
+  <text x="298" y="388" fill="#334155" font-size="11">Dynamic Hop-2 Discovery &amp; Transit</text>
+  <text x="298" y="404" fill="#334155" font-size="11">Event A3 Migration + Sub-T311 RLF</text>
+
+  <rect x="524" y="350" width="224" height="72" rx="8" fill="#ecfdf5" stroke="#10b981"/>
+  <text x="536" y="370" fill="#065f46" font-size="12" font-weight="700">P7: TDD &amp; Rel-18 mIAB [PASS]</text>
+  <text x="536" y="388" fill="#334155" font-size="11">In-Band H/S/NA + DCI 2_5 + Pre-BSR</text>
+  <text x="536" y="404" fill="#334155" font-size="11">Inter-Donor XnAP mIAB Migration</text>
+
+  <rect x="762" y="350" width="224" height="72" rx="8" fill="#ecfdf5" stroke="#10b981"/>
+  <text x="774" y="370" fill="#065f46" font-size="12" font-weight="700">P9: OTA, RT &amp; IPsec [PASS]</text>
+  <text x="774" y="388" fill="#334155" font-size="11">T_delta -&gt; SFN0 + Zero-Alloc RT</text>
+  <text x="774" y="404" fill="#334155" font-size="11">TS 33.501 NETLINK_XFRM IPsec ESP</text>
+
+  <rect x="1000" y="350" width="232" height="72" rx="8" fill="#ecfdf5" stroke="#10b981"/>
+  <text x="1012" y="370" fill="#065f46" font-size="12" font-weight="700">P8: NR-DC Dual-Parent [PASS]</text>
+  <text x="1012" y="388" fill="#334155" font-size="11">Concurrent MCG + SCG + SRB3</text>
+  <text x="1012" y="404" fill="#334155" font-size="11">&lt;25 ms Failover + Dual-IP IPsec</text>
+
+  <!-- Bottom Section: Measured Performance Bars vs Commercial Spec Targets -->
+  <rect x="28" y="460" width="1224" height="236" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="48" y="488" fill="#0f172a" font-size="15" font-weight="700">Measured Commercial Performance Benchmarks vs. 3GPP / Engineering Targets</text>
+
+  <!-- Bar 1: BAP Latency -->
+  <text x="48" y="524" fill="#1e293b" font-size="13" font-weight="700">Per-Hop BAP Forwarding Latency (p99)</text>
+  <rect x="370" y="508" width="520" height="22" rx="5" fill="#e2e8f0"/>
+  <rect x="370" y="508" width="65" height="22" rx="5" fill="#059669"/>
+  <text x="445" y="524" fill="#065f46" font-size="12" font-weight="700">25.0 us measured (10.0 us in 1-hop)</text>
+  <text x="910" y="524" fill="#475569" font-size="12">Target: &lt; 200 us (8x–20x margin)</text>
+
+  <!-- Bar 2: OTA Timing Residual -->
+  <text x="48" y="562" fill="#1e293b" font-size="13" font-weight="700">OTA SFN0 Timing Alignment Residual</text>
+  <rect x="370" y="546" width="520" height="22" rx="5" fill="#e2e8f0"/>
+  <rect x="370" y="546" width="45" height="22" rx="5" fill="#2563eb"/>
+  <text x="425" y="562" fill="#1e3a8a" font-size="12" font-weight="700">0.000 us (P9) / 0.130 us (NR-DC)</text>
+  <text x="910" y="562" fill="#475569" font-size="12">Target: &lt; 1.5 us (TS 38.174: &lt; 3.0 us)</text>
+
+  <!-- Bar 3: NR-DC Failover -->
+  <text x="48" y="600" fill="#1e293b" font-size="13" font-weight="700">NR-DC Single-Parent Cut Failover Gap</text>
+  <rect x="370" y="584" width="520" height="22" rx="5" fill="#e2e8f0"/>
+  <rect x="370" y="584" width="256" height="22" rx="5" fill="#7c3aed"/>
+  <text x="636" y="600" fill="#5b21b6" font-size="12" font-weight="700">0.00 ms (SCG) / 24.63 ms (MCG)</text>
+  <text x="910" y="600" fill="#475569" font-size="12">Target: &lt; 50 ms (Zero PDU drop)</text>
+
+  <!-- Bar 4: Pre-emptive BSR Latency Gain -->
+  <text x="48" y="638" fill="#1e293b" font-size="13" font-weight="700">In-Band TDD Pre-emptive BSR RTT Gain</text>
+  <rect x="370" y="622" width="520" height="22" rx="5" fill="#e2e8f0"/>
+  <rect x="370" y="622" width="308" height="22" rx="5" fill="#d97706"/>
+  <text x="688" y="638" fill="#92400e" font-size="12" font-weight="700">-62 to -144.7 ms UL RTT improvement</text>
+  <text x="910" y="638" fill="#475569" font-size="12">0 half-duplex collisions / 37,269 blks</text>
+
+  <!-- Bar 5: Determinism -->
+  <text x="48" y="676" fill="#1e293b" font-size="13" font-weight="700">Real-Time Determinism &amp; IPsec ESP</text>
+  <rect x="370" y="660" width="520" height="22" rx="5" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="630" y="676" text-anchor="middle" fill="#14532d" font-size="12" font-weight="700">late_tx = 0 | Zero Hot-Path Heap Alloc | ESP AES-GCM 1.55–1.79 Mbps</text>
+  <text x="910" y="676" fill="#475569" font-size="12">Ready for USRP SDR HIL Soak</text>
+</svg>

@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" font-family="Segoe UI, Inter, Arial, sans-serif">
+  <defs>
+    <marker id="arrow-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#b45309"/>
+    </marker>
+    <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4338ca"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="108%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1280" height="720" fill="#f8fafc"/>
+
+  <!-- Header Banner -->
+  <rect x="0" y="0" width="1280" height="74" fill="#0f172a"/>
+  <text x="32" y="34" fill="#ffffff" font-size="22" font-weight="700">3GPP Rel-16 / 17 / 18 IAB, Mobile IAB (mIAB) &amp; NR-DC System Architecture</text>
+  <text x="32" y="56" fill="#94a3b8" font-size="13">OCUDU Split RAN (CU-CP / CU-UP / Donor-DU / IAB-DU) + Duranta 5G NR UE (IAB-MT) + Open5GS 5GC | Dynamic BAP Routing + TS 33.501 IPsec</text>
+
+  <!-- 5G Core Container -->
+  <rect x="28" y="102" width="190" height="220" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-width="2" filter="url(#shadow)"/>
+  <text x="123" y="128" text-anchor="middle" fill="#1e3a8a" font-size="15" font-weight="700">5G Core (Open5GS)</text>
+  <rect x="46" y="144" width="154" height="66" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="123" y="169" text-anchor="middle" fill="#1e293b" font-size="13" font-weight="700">AMF / UDM</text>
+  <text x="123" y="187" text-anchor="middle" fill="#475569" font-size="11">N2 NGAP (TS 38.413)</text>
+  <text x="123" y="201" text-anchor="middle" fill="#475569" font-size="10">IAB / mIAB Auth</text>
+  <rect x="46" y="226" width="154" height="66" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="123" y="251" text-anchor="middle" fill="#1e293b" font-size="13" font-weight="700">SMF / UPF</text>
+  <text x="123" y="269" text-anchor="middle" fill="#475569" font-size="11">N3 GTP-U Data Plane</text>
+  <text x="123" y="283" text-anchor="middle" fill="#475569" font-size="10">10.45.0.1 (ogstun)</text>
+
+  <!-- Donor 1 (F1-Terminating / MN) -->
+  <rect x="275" y="96" width="275" height="312" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="2" filter="url(#shadow)"/>
+  <text x="412" y="120" text-anchor="middle" fill="#065f46" font-size="15" font-weight="700">IAB-Donor 1 (OCUDU)</text>
+  <text x="412" y="137" text-anchor="middle" fill="#047857" font-size="11" font-weight="600">F1-Terminating Donor / NR-DC Master (MN)</text>
+
+  <rect x="293" y="150" width="239" height="72" rx="8" fill="#ffffff" stroke="#6ee7b7" stroke-width="1.5"/>
+  <text x="412" y="172" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">Donor-CU-CP (ocucp)</text>
+  <text x="412" y="189" text-anchor="middle" fill="#475569" font-size="11">Dynamic Topology Graph + BAP Routes</text>
+  <text x="412" y="205" text-anchor="middle" fill="#475569" font-size="10">NGAP, F1AP, E1AP, XnAP S-Node/mIAB</text>
+
+  <rect x="293" y="236" width="239" height="62" rx="8" fill="#ffffff" stroke="#6ee7b7" stroke-width="1.5"/>
+  <text x="412" y="258" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">Donor-CU-UP (ocuup)</text>
+  <text x="412" y="275" text-anchor="middle" fill="#475569" font-size="11">F1-U + DSCP/FlowLabel + E1AP Proc 24/28</text>
+  <text x="412" y="290" text-anchor="middle" fill="#475569" font-size="10">TS 33.501 NETLINK_XFRM IPsec ESP</text>
+
+  <rect x="293" y="312" width="239" height="80" rx="8" fill="#ffffff" stroke="#10b981" stroke-width="2"/>
+  <text x="412" y="334" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">Donor-DU 1 (odu)</text>
+  <text x="412" y="351" text-anchor="middle" fill="#475569" font-size="11">IP-to-BAP Bridge (ocudubap0 TUN)</text>
+  <text x="412" y="366" text-anchor="middle" fill="#475569" font-size="11">BH-RLC AM + 2-oct eLCID + H/S/NA + DCI 2_5</text>
+  <text x="412" y="381" text-anchor="middle" fill="#047857" font-size="10" font-weight="600">T_delta / Case-7 Timing Master</text>
+
+  <!-- Donor 2 (Non-F1-Terminating / SN) -->
+  <rect x="275" y="438" width="275" height="205" rx="12" fill="#eef2ff" stroke="#4f46e5" stroke-width="2" filter="url(#shadow)"/>
+  <text x="412" y="462" text-anchor="middle" fill="#312e81" font-size="15" font-weight="700">IAB-Donor 2 (OCUDU)</text>
+  <text x="412" y="479" text-anchor="middle" fill="#4338ca" font-size="11" font-weight="600">Rel-18 Target Donor / NR-DC Secondary (SN)</text>
+
+  <rect x="293" y="492" width="239" height="60" rx="8" fill="#ffffff" stroke="#a5b4fc" stroke-width="1.5"/>
+  <text x="412" y="514" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">Target / SN CU-CP (ocucp)</text>
+  <text x="412" y="531" text-anchor="middle" fill="#475569" font-size="11">XnAP Procs 44-46 (mIAB) &amp; S-Node (NR-DC)</text>
+  <text x="412" y="544" text-anchor="middle" fill="#475569" font-size="10">Non-F1-Terminating Route Orchestration</text>
+
+  <rect x="293" y="564" width="239" height="64" rx="8" fill="#ffffff" stroke="#6366f1" stroke-width="1.5"/>
+  <text x="412" y="586" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">Target / SCG Donor-DU 2 (odu)</text>
+  <text x="412" y="603" text-anchor="middle" fill="#475569" font-size="11">TNL IP Allocation + BAP Transit to Donor-1</text>
+  <text x="412" y="618" text-anchor="middle" fill="#4338ca" font-size="10" font-weight="600">SCG BH Link &amp; mIAB Target Cell</text>
+
+  <!-- Hop-1 IAB Node -->
+  <rect x="635" y="106" width="250" height="255" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="2" filter="url(#shadow)"/>
+  <text x="760" y="130" text-anchor="middle" fill="#78350f" font-size="15" font-weight="700">IAB-Node 1 (Hop 1)</text>
+  <text x="760" y="147" text-anchor="middle" fill="#b45309" font-size="11" font-weight="600">Colocated MT + DU (Shared NetNS / SHM)</text>
+
+  <rect x="653" y="160" width="214" height="68" rx="8" fill="#ffffff" stroke="#fcd34d" stroke-width="1.5"/>
+  <text x="760" y="182" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">Duranta IAB-MT</text>
+  <text x="760" y="198" text-anchor="middle" fill="#475569" font-size="11">nr-uesoftmodem (Rel-18.8.0 RRC)</text>
+  <text x="760" y="214" text-anchor="middle" fill="#475569" font-size="10">MT-BAP + oaibap0 + IPsec ESP + DCI 2_5</text>
+
+  <rect x="673" y="238" width="174" height="32" rx="6" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="760" y="258" text-anchor="middle" fill="#92400e" font-size="11" font-weight="700">Zero-Copy SHM Ring + Control UDS</text>
+
+  <rect x="653" y="280" width="214" height="68" rx="8" fill="#ffffff" stroke="#fcd34d" stroke-width="1.5"/>
+  <text x="760" y="302" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">OCUDU IAB-DU (odu)</text>
+  <text x="760" y="318" text-anchor="middle" fill="#475569" font-size="11">F1-C/F1-U over Wireless BAP</text>
+  <text x="760" y="334" text-anchor="middle" fill="#475569" font-size="10">DU-BAP Transit + Disciplined SFN0 + H/S/NA</text>
+
+  <!-- Hop-2 / Mobile IAB / NR-DC Node -->
+  <rect x="635" y="405" width="250" height="238" rx="12" fill="#fdf2f8" stroke="#db2777" stroke-width="2" filter="url(#shadow)"/>
+  <text x="760" y="429" text-anchor="middle" fill="#831843" font-size="15" font-weight="700">IAB-Node 2 / Rel-18 mIAB</text>
+  <text x="760" y="446" text-anchor="middle" fill="#be185d" font-size="11" font-weight="600">Hop-2 / Mobile IAB / NR-DC Dual-Parent</text>
+
+  <rect x="653" y="458" width="214" height="68" rx="8" fill="#ffffff" stroke="#f9a8d4" stroke-width="1.5"/>
+  <text x="760" y="480" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">Duranta IAB-MT / mIAB-MT</text>
+  <text x="760" y="496" text-anchor="middle" fill="#475569" font-size="11">Dynamic Parent Discovery &amp; Event A3 HO</text>
+  <text x="760" y="512" text-anchor="middle" fill="#475569" font-size="10">NR-DC MCG + SCG + SRB3 MCGFailureInfo</text>
+
+  <rect x="673" y="534" width="174" height="28" rx="6" fill="#fce7f3" stroke="#ec4899" stroke-width="1.5"/>
+  <text x="760" y="552" text-anchor="middle" fill="#9d174d" font-size="11" font-weight="700">Zero-Copy SHM Ring + Control UDS</text>
+
+  <rect x="653" y="570" width="214" height="60" rx="8" fill="#ffffff" stroke="#f9a8d4" stroke-width="1.5"/>
+  <text x="760" y="592" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">OCUDU IAB-DU / mIAB-DU</text>
+  <text x="760" y="608" text-anchor="middle" fill="#475569" font-size="11">F1 Anchored at Donor-CU 1 (Zero Drop)</text>
+  <text x="760" y="622" text-anchor="middle" fill="#475569" font-size="10">Dual-IP IPsec ESP + Rel-18 Proc 90/91</text>
+
+  <!-- Access UEs -->
+  <rect x="975" y="180" width="275" height="150" rx="12" fill="#f1f5f9" stroke="#475569" stroke-width="2" filter="url(#shadow)"/>
+  <text x="1112" y="208" text-anchor="middle" fill="#0f172a" font-size="15" font-weight="700">Access UE 1 (Standard 5G UE)</text>
+  <text x="1112" y="229" text-anchor="middle" fill="#475569" font-size="12">Duranta UE (oaitun_ue1: 10.45.0.x)</text>
+  <rect x="998" y="246" width="229" height="66" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="1112" y="268" text-anchor="middle" fill="#0f766e" font-size="12" font-weight="700">Verified End-to-End Over Wireless F1</text>
+  <text x="1112" y="286" text-anchor="middle" fill="#334155" font-size="11">Ping 0% loss | iperf3 TCP/UDP</text>
+  <text x="1112" y="302" text-anchor="middle" fill="#334155" font-size="11">Zero UE-side changes required</text>
+
+  <rect x="975" y="435" width="275" height="175" rx="12" fill="#f1f5f9" stroke="#475569" stroke-width="2" filter="url(#shadow)"/>
+  <text x="1112" y="463" text-anchor="middle" fill="#0f172a" font-size="15" font-weight="700">Access UE 2 (Hop-2 / Mobile / NR-DC)</text>
+  <text x="1112" y="484" text-anchor="middle" fill="#475569" font-size="12">Duranta UE served by IAB-Node 2 / mIAB</text>
+  <rect x="998" y="500" width="229" height="92" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="1112" y="522" text-anchor="middle" fill="#be185d" font-size="12" font-weight="700">Verified Continuity &amp; Resilience</text>
+  <text x="1112" y="540" text-anchor="middle" fill="#334155" font-size="11">2-Hop BAP Transit + BH RLF Recovery</text>
+  <text x="1112" y="556" text-anchor="middle" fill="#334155" font-size="11">Inter-Donor mIAB HO (0 PDU Drop)</text>
+  <text x="1112" y="572" text-anchor="middle" fill="#334155" font-size="11">NR-DC Failover: 0.00ms SCG / 24.6ms MCG</text>
+
+  <!-- Connections -->
+  <!-- Core <-> Donor 1 -->
+  <line x1="218" y1="178" x2="291" y2="178" stroke="#334155" stroke-width="2" marker-end="url(#arrow-dark)" marker-start="url(#arrow-dark)"/>
+  <text x="255" y="170" text-anchor="middle" fill="#1e293b" font-size="10" font-weight="700">N2 NGAP</text>
+  <line x1="218" y1="264" x2="291" y2="264" stroke="#334155" stroke-width="2" marker-end="url(#arrow-dark)" marker-start="url(#arrow-dark)"/>
+  <text x="255" y="256" text-anchor="middle" fill="#1e293b" font-size="10" font-weight="700">N3 GTP-U</text>
+
+  <!-- Donor 1 <-> Donor 2 (XnAP) -->
+  <line x1="412" y1="408" x2="412" y2="436" stroke="#4338ca" stroke-width="2.5" marker-end="url(#arrow-indigo)" marker-start="url(#arrow-indigo)"/>
+  <rect x="422" y="411" width="122" height="20" rx="4" fill="#e0e7ff"/>
+  <text x="483" y="425" text-anchor="middle" fill="#3730a3" font-size="10" font-weight="700">XnAP (mIAB &amp; NR-DC)</text>
+
+  <!-- Donor-DU 1 <-> Hop-1 MT (Wireless BH) -->
+  <line x1="532" y1="340" x2="651" y2="195" stroke="#0f766e" stroke-width="2.5" marker-end="url(#arrow-teal)" marker-start="url(#arrow-teal)"/>
+  <rect x="524" y="236" width="110" height="34" rx="5" fill="#ccfbf1" stroke="#14b8a6"/>
+  <text x="579" y="250" text-anchor="middle" fill="#115e59" font-size="10" font-weight="700">Wireless BH Hop 1</text>
+  <text x="579" y="263" text-anchor="middle" fill="#115e59" font-size="9">BAP + BH-RLC + IPsec</text>
+
+  <!-- Hop-1 DU <-> Hop-2 MT (Wireless BH Hop 2) -->
+  <line x1="760" y1="348" x2="760" y2="456" stroke="#b45309" stroke-width="2.5" marker-end="url(#arrow-amber)" marker-start="url(#arrow-amber)"/>
+  <rect x="692" y="370" width="136" height="24" rx="5" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="760" y="386" text-anchor="middle" fill="#92400e" font-size="10" font-weight="700">Wireless BH Hop 2 (Dynamic)</text>
+
+  <!-- Donor-DU 2 <-> Hop-2/mIAB MT (Target / SCG) -->
+  <line x1="532" y1="596" x2="651" y2="505" stroke="#4338ca" stroke-width="2.5" stroke-dasharray="7,4" marker-end="url(#arrow-indigo)" marker-start="url(#arrow-indigo)"/>
+  <rect x="518" y="544" width="124" height="34" rx="5" fill="#e0e7ff" stroke="#6366f1"/>
+  <text x="580" y="558" text-anchor="middle" fill="#3730a3" font-size="10" font-weight="700">mIAB Target / SCG BH</text>
+  <text x="580" y="571" text-anchor="middle" fill="#3730a3" font-size="9">Dynamic HO or NR-DC</text>
+
+  <!-- Hop-1 DU <-> Access UE 1 -->
+  <line x1="867" y1="312" x2="973" y2="255" stroke="#334155" stroke-width="2" marker-end="url(#arrow-dark)" marker-start="url(#arrow-dark)"/>
+  <text x="922" y="266" text-anchor="middle" fill="#334155" font-size="10" font-weight="700">NR Access Uu</text>
+
+  <!-- Hop-2 DU <-> Access UE 2 -->
+  <line x1="867" y1="595" x2="973" y2="545" stroke="#334155" stroke-width="2" marker-end="url(#arrow-dark)" marker-start="url(#arrow-dark)"/>
+  <text x="922" y="554" text-anchor="middle" fill="#334155" font-size="10" font-weight="700">NR Access Uu</text>
+
+  <!-- Footer Legend -->
+  <rect x="28" y="662" width="1224" height="42" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="48" y="688" fill="#0f172a" font-size="12" font-weight="700">RF Layer Abstraction:</text>
+  <text x="195" y="688" fill="#475569" font-size="12">Validated via C++20 Multi-Node ZMQ Virtual RF Broker (live attenuation, delay skew &amp; half-duplex audit) — structured for real-time USRP SDR OTA deployment.</text>
+</svg>

@@ -8,6 +8,7 @@ This directory is the **single source of truth** for the commercial-grade 3GPP I
 
 ## Key Documents
 
+- **[EXECUTIVE_OVERVIEW_AND_VERIFICATION_GUIDE.md](EXECUTIVE_OVERVIEW_AND_VERIFICATION_GUIDE.md)** — Manager-ready executive summary, visual architecture diagrams (`images/*.svg` + Mermaid), feature justification catalog, and step-by-step manual human verification guide (one feature at a time).
 - [IAB_IMPLEMENTATION_PLAN.md](IAB_IMPLEMENTATION_PLAN.md) — Complete 10-phase (Phases 0–9) master implementation roadmap & locked architectural decisions.
 - [requirements.yaml](requirements.yaml) — Machine-checked registry of all 3GPP requirements (`REQ-IAB-*`).
 - [spec_traceability_matrix.md](spec_traceability_matrix.md) — Auto-generated 3GPP TS Clause → Code → Test traceability matrix (regenerated via `python3 scripts/verify_traceability.py --generate`).

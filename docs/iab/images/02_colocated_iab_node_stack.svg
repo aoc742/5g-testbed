@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 680" width="1280" height="680" font-family="Segoe UI, Inter, Arial, sans-serif">
+  <defs>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arr-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#c2410c"/>
+    </marker>
+    <marker id="arr-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#047857"/>
+    </marker>
+  </defs>
+
+  <rect width="1280" height="680" fill="#f8fafc"/>
+
+  <!-- Header -->
+  <rect width="1280" height="72" fill="#0f172a"/>
+  <text x="32" y="33" fill="#ffffff" font-size="22" font-weight="700">Colocated IAB-Node Internal Protocol Stack &amp; Real-Time MT-DU Bridge</text>
+  <text x="32" y="54" fill="#94a3b8" font-size="13">How Duranta IAB-MT (nr-uesoftmodem) and OCUDU IAB-DU (odu) form a single 3GPP TS 38.401 / TS 38.340 IAB-Node in one Linux host/NetNS</text>
+
+  <!-- Shared IP / Security Plane Top Box -->
+  <rect x="44" y="92" width="1192" height="92" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
+  <text x="64" y="116" fill="#065f46" font-size="14" font-weight="700">Shared Linux Network Namespace — Local IAB-Node IP &amp; TS 33.501 Security Plane (oaibap0 TUN + NETLINK_XFRM IPsec ESP)</text>
+
+  <rect x="64" y="128" width="350" height="44" rx="8" fill="#ffffff" stroke="#10b981" stroke-width="1.5"/>
+  <text x="239" y="148" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">F1-C Control Plane (SCTP / IPsec ESP)</text>
+  <text x="239" y="164" text-anchor="middle" fill="#475569" font-size="11">Dynamic TNL IP (e.g. 10.53.3.x / 10.53.4.x) -&gt; Donor-CU-CP</text>
+
+  <rect x="444" y="128" width="350" height="44" rx="8" fill="#ffffff" stroke="#10b981" stroke-width="1.5"/>
+  <text x="619" y="148" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">F1-U User Plane (GTP-U / UDP / IPsec ESP)</text>
+  <text x="619" y="164" text-anchor="middle" fill="#475569" font-size="11">DSCP / IPv6 Flow-Label QoS -&gt; Donor-CU-UP (E1AP Proc 24/28)</text>
+
+  <rect x="824" y="128" width="392" height="44" rx="8" fill="#ffffff" stroke="#10b981" stroke-width="1.5"/>
+  <text x="1020" y="148" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">OAM &amp; Separation from Access PDU Session</text>
+  <text x="1020" y="164" text-anchor="middle" fill="#475569" font-size="11">BAP-allocated IPs on oaibap0 isolated from NAS oaitun_ue1</text>
+
+  <!-- Left Column: Duranta IAB-MT -->
+  <rect x="44" y="210" width="440" height="440" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+  <text x="264" y="236" text-anchor="middle" fill="#1e3a8a" font-size="16" font-weight="700">Duranta Process: IAB-MT (nr-uesoftmodem)</text>
+  <text x="264" y="254" text-anchor="middle" fill="#3b82f6" font-size="11" font-weight="600">Upstream Facing (connects to ANY Donor-DU or Parent IAB-DU)</text>
+
+  <rect x="66" y="268" width="396" height="62" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="264" y="290" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">NR RRC UE (Rel-18.8.0 ASN.1) + NAS</text>
+  <text x="264" y="307" text-anchor="middle" fill="#475569" font-size="11">SIB1 iab/mobileIAB filter, RRCSetupComplete, IABOtherInfo,</text>
+  <text x="264" y="322" text-anchor="middle" fill="#475569" font-size="10">RRCReconfig v1610-v1800, NR-DC SRB3 &amp; MCGFailureInfo</text>
+
+  <rect x="66" y="342" width="396" height="68" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="264" y="364" text-anchor="middle" fill="#1e3a8a" font-size="13" font-weight="700">MT-BAP Entity (openair2/LAYER2/nr_bap)</text>
+  <text x="264" y="381" text-anchor="middle" fill="#1e293b" font-size="11">Double-buffered lock-free routing (p99 = 25 us), Rel-17 Rewrite,</text>
+  <text x="264" y="397" text-anchor="middle" fill="#1e293b" font-size="10">Local oaibap0 delivery vs. Transit SHM, MCG&lt;-&gt;SCG failover</text>
+
+  <rect x="66" y="422" width="396" height="58" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="264" y="444" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">NR RLC AM — 16-bit BH-RLC Channels (TS 38.322)</text>
+  <text x="264" y="461" text-anchor="middle" fill="#475569" font-size="11">Bypasses PDCP/SDAP directly into nr_bap; max-retx -&gt; BH RLF</text>
+
+  <rect x="66" y="492" width="396" height="66" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="264" y="514" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">NR MAC UE (TS 38.321)</text>
+  <text x="264" y="531" text-anchor="middle" fill="#475569" font-size="11">2-oct eLCID (320..65855), Pre-emptive BSR (313), 256-LCG,</text>
+  <text x="264" y="546" text-anchor="middle" fill="#475569" font-size="10">T_delta / Case-7 TA CE (254), Desired/Provided Guard Symbols</text>
+
+  <rect x="66" y="570" width="396" height="64" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="264" y="592" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">NR PHY UE + RF Driver (ZMQ / USRP)</text>
+  <text x="264" y="609" text-anchor="middle" fill="#475569" font-size="11">DCI 2_5 (AI-RNTI) RX, OTA Delta_T = T_TA/2 + T_delta,</text>
+  <text x="264" y="624" text-anchor="middle" fill="#475569" font-size="10">Half-Duplex TDM Blanking + Decoupled NR-DC Dual-PHY</text>
+
+  <!-- Center Column: Zero-Copy IPC Bus -->
+  <rect x="524" y="275" width="232" height="310" rx="12" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+  <text x="640" y="302" text-anchor="middle" fill="#9a3412" font-size="14" font-weight="700">Real-Time Local IPC Bus</text>
+  <text x="640" y="319" text-anchor="middle" fill="#c2410c" font-size="11">Zero-Copy &amp; Sub-100 us</text>
+
+  <rect x="540" y="336" width="200" height="86" rx="8" fill="#ffffff" stroke="#fb923c" stroke-width="1.5"/>
+  <text x="640" y="358" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">POSIX SHM Transit Rings</text>
+  <text x="640" y="375" text-anchor="middle" fill="#475569" font-size="10">Lock-free MPSC/SPSC rings</text>
+  <text x="640" y="390" text-anchor="middle" fill="#475569" font-size="10">+ SCM_RIGHTS eventfd wakeup</text>
+  <text x="640" y="407" text-anchor="middle" fill="#c2410c" font-size="10" font-weight="700">Multi-Hop BAP PDU Forwarding</text>
+
+  <rect x="540" y="438" width="200" height="132" rx="8" fill="#ffffff" stroke="#fb923c" stroke-width="1.5"/>
+  <text x="640" y="460" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">Unix Control Socket (UDS)</text>
+  <text x="640" y="479" text-anchor="middle" fill="#334155" font-size="10">1. MT_READY / TNL IP + BAP Addr</text>
+  <text x="640" y="495" text-anchor="middle" fill="#334155" font-size="10">2. OTA Timing (T_delta, SFN0)</text>
+  <text x="640" y="511" text-anchor="middle" fill="#334155" font-size="10">3. TDD H/S/NA + DCI 2_5 Mask</text>
+  <text x="640" y="527" text-anchor="middle" fill="#334155" font-size="10">4. Pre-BSR Child UL Demand</text>
+  <text x="640" y="543" text-anchor="middle" fill="#334155" font-size="10">5. BH RLF / Parent Route / SCG</text>
+  <text x="640" y="559" text-anchor="middle" fill="#334155" font-size="10">6. IPsec XFRM Key Lifecycle</text>
+
+  <!-- Right Column: OCUDU IAB-DU -->
+  <rect x="796" y="210" width="440" height="440" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+  <text x="1016" y="236" text-anchor="middle" fill="#14532d" font-size="16" font-weight="700">OCUDU Process: IAB-DU (odu)</text>
+  <text x="1016" y="254" text-anchor="middle" fill="#15803d" font-size="11" font-weight="600">Downstream Facing (serves Access UEs &amp; Child IAB-MTs)</text>
+
+  <rect x="818" y="268" width="396" height="62" rx="8" fill="#ffffff" stroke="#86efac" stroke-width="1.5"/>
+  <text x="1016" y="290" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">DU Manager + F1AP / F1-U Client</text>
+  <text x="1016" y="307" text-anchor="middle" fill="#475569" font-size="11">Dynamic F1 bind to oaibap0 IP, F1Setup over wireless BH,</text>
+  <text x="1016" y="322" text-anchor="middle" fill="#475569" font-size="10">F1AP Procs 32/34/35/90/91, SCTP Controlled Migration</text>
+
+  <rect x="818" y="342" width="396" height="68" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="1016" y="364" text-anchor="middle" fill="#14532d" font-size="13" font-weight="700">DU-BAP Entity (lib/bap — Lock-Free RCU)</text>
+  <text x="1016" y="381" text-anchor="middle" fill="#1e293b" font-size="11">Child-Hop Routing Table, Rel-17 BAP Header Rewrite,</text>
+  <text x="1016" y="397" text-anchor="middle" fill="#1e293b" font-size="10">Flow Control Feedback, Downstream BH RLF Broadcast</text>
+
+  <rect x="818" y="422" width="396" height="58" rx="8" fill="#ffffff" stroke="#86efac" stroke-width="1.5"/>
+  <text x="1016" y="444" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">OCUDU RLC AM — BH-RLC &amp; Access Bearers</text>
+  <text x="1016" y="461" text-anchor="middle" fill="#475569" font-size="11">du_ue_bh_rlc_ch -&gt; lib/bap | Access DRB/SRB -&gt; F1-U/F1-C</text>
+
+  <rect x="818" y="492" width="396" height="66" rx="8" fill="#ffffff" stroke="#86efac" stroke-width="1.5"/>
+  <text x="1016" y="514" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">OCUDU MAC + H/S/NA Scheduler</text>
+  <text x="1016" y="531" text-anchor="middle" fill="#475569" font-size="11">2-oct eLCID mux/demux, H/S/NA symbol masking, DCI 2_5 TX,</text>
+  <text x="1016" y="546" text-anchor="middle" fill="#475569" font-size="10">Pre-BSR demand forwarding, k2=5..7 TDD UL scheduling</text>
+
+  <rect x="818" y="570" width="396" height="64" rx="8" fill="#ffffff" stroke="#86efac" stroke-width="1.5"/>
+  <text x="1016" y="592" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">OCUDU Lower-PHY + Radio Unit (ZMQ / USRP / PTP)</text>
+  <text x="1016" y="609" text-anchor="middle" fill="#475569" font-size="11">Disciplined SFN0 Fine Offset (residual &lt; 0.14 us),</text>
+  <text x="1016" y="624" text-anchor="middle" fill="#475569" font-size="10">Zero Late-TX Telemetry + Half-Duplex RF TX Blanking</text>
+
+  <!-- Connecting Arrows -->
+  <!-- Shared IP <-> MT-BAP & DU F1 -->
+  <line x1="239" y1="184" x2="239" y2="266" stroke="#047857" stroke-width="2" marker-end="url(#arr-emerald)" marker-start="url(#arr-emerald)"/>
+  <line x1="1016" y1="184" x2="1016" y2="266" stroke="#047857" stroke-width="2" marker-end="url(#arr-emerald)" marker-start="url(#arr-emerald)"/>
+
+  <!-- MT-BAP <-> SHM <-> DU-BAP -->
+  <line x1="464" y1="376" x2="538" y2="376" stroke="#c2410c" stroke-width="2.5" marker-end="url(#arr-orange)" marker-start="url(#arr-orange)"/>
+  <line x1="742" y1="376" x2="816" y2="376" stroke="#c2410c" stroke-width="2.5" marker-end="url(#arr-orange)" marker-start="url(#arr-orange)"/>
+
+  <!-- MT MAC/PHY <-> UDS <-> DU MAC/PHY -->
+  <line x1="464" y1="510" x2="538" y2="510" stroke="#334155" stroke-width="2" marker-end="url(#arr-slate)" marker-start="url(#arr-slate)"/>
+  <line x1="742" y1="510" x2="816" y2="510" stroke="#334155" stroke-width="2" marker-end="url(#arr-slate)" marker-start="url(#arr-slate)"/>
+</svg>
