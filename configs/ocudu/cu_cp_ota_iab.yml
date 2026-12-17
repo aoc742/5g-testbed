@@ -1,0 +1,67 @@
+# OCUDU Donor CU-CP (ocucp) Configuration — Commercial / OTA USRP HIL IAB Deployment
+# Enforces strict 3GPP NGAP IAB authorization (iab_allow_unauth_open5gs: false),
+# TS 33.501 §16 NDS/IP IPsec ESP (ipsec_enabled: true), and Half-Duplex TDD H/S/NA coordination.
+
+gnb_id: 411
+gnb_id_bit_length: 22
+
+buffer_pool:
+  nof_segments: 131072
+
+cu_cp:
+  max_nof_ues: 128
+  request_pdu_session_timeout: 40
+  inactivity_timer: 7200
+
+  # Strict TS 38.413 authorization is enforced by default (iab_allow_unauth_open5gs: false).
+  iab:
+    enabled: true
+    mobile_iab_enabled: false
+    iab_allow_unauth_open5gs: false
+    default_bap_address: 1
+    f1_ip_pool_prefix: "10.53.3."
+    tdd_hsna_enabled: true
+    ai_rnti: 65520
+    dci_2_5_payload_size_bits: 16
+    hsna_period_slots: 20
+    hsna_hard_slots: [10, 11, 12, 17, 18]
+    hsna_soft_slots: [13, 14, 15, 19]
+    hsna_na_slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    ipsec_enabled: true
+    ipsec_backend: "xfrm"
+    ipsec_psk_hex: "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+    ipsec_f1c_bind_addr: "10.53.1.10"
+    ipsec_cu_up_addr: "10.53.2.11"
+    ipsec_spi_base: 0x10000
+
+  # N2 interface toward 5GC AMF (SCTP port 38412)
+  amf:
+    addr: 10.53.1.2
+    port: 38412
+    bind_addr: 10.53.1.10
+    supported_tracking_areas:
+      - tac: 7
+        plmn_list:
+          - plmn: "00101"
+            tai_slice_support_list:
+              - sst: 1
+
+  # E1 interface toward OCUDU CU-UP (SCTP)
+  e1ap:
+    bind_addr: 10.53.1.10
+
+  # F1-C interface toward Donor DU & IAB-DUs (SCTP port 38472)
+  f1ap:
+    bind_addr: 10.53.1.10
+
+log:
+  filename: /logs/ocudu/cu_cp_ota.log
+  all_level: info
+
+pcap:
+  ngap_enable: true
+  ngap_filename: /pcaps/cu_cp_ota_ngap.pcap
+  e1ap_enable: true
+  e1ap_filename: /pcaps/cu_cp_ota_e1ap.pcap
+  f1ap_enable: true
+  f1ap_filename: /pcaps/cu_cp_ota_f1ap.pcap

@@ -1,0 +1,44 @@
+# OCUDU Donor CU-UP (ocuup) Configuration — Commercial / OTA USRP HIL IAB Deployment
+# Programs F1-U ESP Tunnel SAs/SPDs via NETLINK_XFRM upon E1AP Proc 28 IABPSKNotification from CU-CP.
+
+gnb_id: 411
+gnb_id_bit_length: 22
+
+buffer_pool:
+  nof_segments: 131072
+
+cu_up:
+  max_nof_ues: 128
+  plmn_list:
+    - "00101"
+  ipsec_enabled: true
+  ipsec_spi_base: 0x10000
+  ipsec_f1u_bind_addr: "10.53.2.11"
+
+  # E1 interface toward OCUDU CU-CP
+  e1ap:
+    gateways:
+      - addrs: 10.53.1.10
+        bind_addrs: 10.53.1.11
+
+  # N3 / NG-U interface toward 5GC UPF
+  ngu:
+    socket:
+      - bind_addr: 10.53.1.11
+
+  # F1-U user-plane interface toward Donor DU
+  f1u:
+    socket:
+      - bind_addr: 10.53.2.11
+
+log:
+  filename: /logs/ocudu/cu_up_ota.log
+  all_level: info
+
+pcap:
+  e1ap_enable: true
+  e1ap_filename: /pcaps/cu_up_ota_e1ap.pcap
+  f1u_enable: true
+  f1u_filename: /pcaps/cu_up_ota_f1u.pcap
+  n3_enable: true
+  n3_filename: /pcaps/cu_up_ota_n3.pcap
