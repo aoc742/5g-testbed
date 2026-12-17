@@ -582,3 +582,241 @@ TEST(ChannelMatrixTest, HalfDuplexAuditTracksTddIsolationAndCollisions)
   EXPECT_NE(rst.find(R"("audited_blocks":0)"), std::string::npos) << rst;
   EXPECT_NE(rst.find(R"("collision_blocks":0)"), std::string::npos) << rst;
 }
+
+TEST(ChannelMatrixTest, DualParentNrdcTripletHalfDuplexAuditAndCutLinkNextBlockTiming)
+{
+  channel_matrix mat({"donor_du_1", "donor_du_2", "iab_mt_1_mcg", "iab_mt_1_scg", "iab_du_1", "access_ue_1"});
+  ASSERT_TRUE(mat.set_bidir("donor_du_1", "iab_mt_1_mcg", link_params{0.0, 0, false}));
+  ASSERT_TRUE(mat.set_bidir("donor_du_2", "iab_mt_1_scg", link_params{0.0, 0, false}));
+  ASSERT_TRUE(mat.set_bidir("iab_du_1", "access_ue_1", link_params{0.0, 0, false}));
+
+  // Reject invalid group with duplicate or unknown node.
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"half_duplex_audit","enabled":true,"nodes":["iab_mt_1_mcg","iab_mt_1_mcg"]})")
+                .find(R"("ok":false)"),
+            std::string::npos);
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"half_duplex_audit","enabled":true,"pair_a":"iab_mt_1_mcg","pair_b":"iab_mt_1_scg","pair_c":"bogus"})")
+                .find(R"("ok":false)"),
+            std::string::npos);
+
+  // Register triplet (iab_mt_1_mcg, iab_mt_1_scg, iab_du_1) via JSON nodes array.
+  std::string en = mat.handle_json_command(
+      R"({"cmd":"half_duplex_audit","enabled":true,"nodes":["iab_mt_1_mcg","iab_mt_1_scg","iab_du_1"],"threshold":1e-6,"reset":true})");
+  EXPECT_NE(en.find(R"("ok":true)"), std::string::npos) << en;
+  EXPECT_NE(en.find(R"("nodes":["iab_mt_1_mcg","iab_mt_1_scg","iab_du_1"])"), std::string::npos) << en;
+
+  std::vector<cf_t> active(8, cf_t{0.5f, 0.0f});
+  std::vector<cf_t> silent(8, cf_t{0.0f, 0.0f});
+  std::vector<cf_t> rx0(8), rx1(8), rx2(8), rx3(8), rx4(8), rx5(8);
+  std::vector<cf_t*> rx_out = {rx0.data(), rx1.data(), rx2.data(), rx3.data(), rx4.data(), rx5.data()};
+
+  // Block 1: Only MCG active (donor_du_1 -> iab_mt_1_mcg).
+  mat.mix_block({active.data(), silent.data(), silent.data(), silent.data(), silent.data(), silent.data()}, rx_out, 8);
+  EXPECT_NEAR(rx2[0].real(), 0.5f, 1e-4f);
+  EXPECT_FLOAT_EQ(rx3[0].real(), 0.0f);
+
+  // Block 2: Only SCG active (donor_du_2 -> iab_mt_1_scg).
+  mat.mix_block({silent.data(), active.data(), silent.data(), silent.data(), silent.data(), silent.data()}, rx_out, 8);
+  EXPECT_NEAR(rx3[0].real(), 0.5f, 1e-4f);
+
+  // Block 3: Only IAB-DU active (iab_du_1 -> access_ue_1).
+  mat.mix_block({silent.data(), silent.data(), silent.data(), silent.data(), active.data(), silent.data()}, rx_out, 8);
+  EXPECT_NEAR(rx5[0].real(), 0.5f, 1e-4f);
+
+  std::string clean_rep = mat.handle_json_command(R"({"cmd":"half_duplex_audit"})");
+  EXPECT_NE(clean_rep.find(R"("collision_blocks":0,"simultaneous_tx_blocks":0,"tx_rx_conflict_blocks":0)"),
+            std::string::npos)
+      << clean_rep;
+
+  // Block 4: Simultaneous MCG TX + SCG TX (2 TX active in triplet).
+  mat.mix_block({silent.data(), silent.data(), active.data(), active.data(), silent.data(), silent.data()}, rx_out, 8);
+  // Block 5: MCG RX active while IAB-DU TX active (TX/RX conflict in triplet).
+  mat.mix_block({active.data(), silent.data(), silent.data(), silent.data(), active.data(), silent.data()}, rx_out, 8);
+
+  std::string viol_rep = mat.handle_json_command(R"({"cmd":"half_duplex_audit"})");
+  EXPECT_NE(viol_rep.find(R"("collision_blocks":2,"simultaneous_tx_blocks":1,"tx_rx_conflict_blocks":2)"),
+            std::string::npos)
+      << viol_rep;
+
+  // Verify deterministic next-block cut_link timing & timestamp logging.
+  std::string cut_resp = mat.handle_json_command(R"({"cmd":"cut_link","a":"donor_du_1","b":"iab_mt_1_mcg"})");
+  EXPECT_NE(cut_resp.find(R"("ok":true)"), std::string::npos) << cut_resp;
+  EXPECT_NE(cut_resp.find(R"("ts_epoch_ns":)"), std::string::npos) << cut_resp;
+  EXPECT_NE(cut_resp.find(R"("block_before_cut":5)"), std::string::npos) << cut_resp;
+  EXPECT_NE(cut_resp.find(R"("effective_next_block":6)"), std::string::npos) << cut_resp;
+
+  // Very next mix_block (block 6) immediately sees silence on iab_mt_1_mcg while SCG remains active!
+  mat.mix_block({active.data(), active.data(), silent.data(), silent.data(), silent.data(), silent.data()}, rx_out, 8);
+  EXPECT_FLOAT_EQ(rx2[0].real(), 0.0f);
+  EXPECT_NEAR(rx3[0].real(), 0.5f, 1e-4f);
+
+  std::string st_after = mat.handle_json_command(R"({"cmd":"status"})");
+  EXPECT_NE(st_after.find(R"("mix_blocks":6)"), std::string::npos) << st_after;
+  EXPECT_NE(st_after.find(R"("effective_block":6,"applied":true)"), std::string::npos) << st_after;
+}
+
+TEST(ZmqRfBrokerIntegrationTest, NrdcSixNodeDualParentIsolationAndSubTickCutLink)
+{
+  broker_config cfg;
+  cfg.block_samples   = 64;
+  cfg.poll_timeout_ms = 5;
+  cfg.control_bind_ip = "127.0.0.1";
+  cfg.control_port    = 0;
+  cfg.nodes           = {
+      {"donor_du_1", "tcp://127.0.0.1:15661", "tcp://127.0.0.1:15671"},
+      {"donor_du_2", "tcp://127.0.0.1:15662", "tcp://127.0.0.1:15672"},
+      {"iab_mt_1_mcg", "tcp://127.0.0.1:15663", "tcp://127.0.0.1:15673"},
+      {"iab_mt_1_scg", "tcp://127.0.0.1:15664", "tcp://127.0.0.1:15674"},
+      {"iab_du_1", "tcp://127.0.0.1:15665", "tcp://127.0.0.1:15675"},
+      {"access_ue_1", "tcp://127.0.0.1:15666", "tcp://127.0.0.1:15676"},
+  };
+  cfg.initial_links = {
+      {"donor_du_1", "iab_mt_1_mcg", link_params{0.0, 0, false}},
+      {"iab_mt_1_mcg", "donor_du_1", link_params{0.0, 0, false}},
+      {"donor_du_2", "iab_mt_1_scg", link_params{0.0, 0, false}},
+      {"iab_mt_1_scg", "donor_du_2", link_params{0.0, 0, false}},
+      {"iab_du_1", "access_ue_1", link_params{0.0, 0, false}},
+      {"access_ue_1", "iab_du_1", link_params{0.0, 0, false}},
+  };
+
+  void* ctx = ::zmq_ctx_new();
+  ASSERT_NE(ctx, nullptr);
+
+  constexpr size_t kNodes = 6;
+  const char*      tx_addrs[kNodes] = {
+      "tcp://127.0.0.1:15661",
+      "tcp://127.0.0.1:15662",
+      "tcp://127.0.0.1:15663",
+      "tcp://127.0.0.1:15664",
+      "tcp://127.0.0.1:15665",
+      "tcp://127.0.0.1:15666",
+  };
+  const char* rx_addrs[kNodes] = {
+      "tcp://127.0.0.1:15671",
+      "tcp://127.0.0.1:15672",
+      "tcp://127.0.0.1:15673",
+      "tcp://127.0.0.1:15674",
+      "tcp://127.0.0.1:15675",
+      "tcp://127.0.0.1:15676",
+  };
+
+  void* tx_socks[kNodes]{};
+  void* rx_socks[kNodes]{};
+  int   linger  = 0;
+  int   timeout = 3000;
+  for (size_t i = 0; i < kNodes; ++i) {
+    tx_socks[i] = ::zmq_socket(ctx, ZMQ_REP);
+    ::zmq_setsockopt(tx_socks[i], ZMQ_LINGER, &linger, sizeof(linger));
+    ::zmq_setsockopt(tx_socks[i], ZMQ_RCVTIMEO, &timeout, sizeof(timeout));
+    ::zmq_setsockopt(tx_socks[i], ZMQ_SNDTIMEO, &timeout, sizeof(timeout));
+    ASSERT_EQ(::zmq_bind(tx_socks[i], tx_addrs[i]), 0);
+  }
+
+  zmq_rf_broker broker(cfg);
+  ASSERT_TRUE(broker.start());
+  ASSERT_GT(broker.control_port(), 0);
+
+  for (size_t i = 0; i < kNodes; ++i) {
+    rx_socks[i] = ::zmq_socket(ctx, ZMQ_REQ);
+    ::zmq_setsockopt(rx_socks[i], ZMQ_LINGER, &linger, sizeof(linger));
+    ::zmq_setsockopt(rx_socks[i], ZMQ_RCVTIMEO, &timeout, sizeof(timeout));
+    ::zmq_setsockopt(rx_socks[i], ZMQ_SNDTIMEO, &timeout, sizeof(timeout));
+    ASSERT_EQ(::zmq_connect(rx_socks[i], rx_addrs[i]), 0);
+  }
+
+  // Attach all 6 nodes cleanly.
+  {
+    std::vector<cf_t> zero_blk(64, cf_t{0.0f, 0.0f});
+    uint8_t           dummy = 0;
+    for (size_t i = 0; i < kNodes; ++i) {
+      ASSERT_EQ(::zmq_recv(tx_socks[i], &dummy, 1, 0), 1);
+      ASSERT_EQ(::zmq_send(tx_socks[i], zero_blk.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+    }
+    bool all_attached = false;
+    for (int attempt = 0; attempt < 200; ++attempt) {
+      std::string st = send_tcp_cmd(broker.control_port(), R"({"cmd":"status"})");
+      if (st.find(R"("name":"donor_du_1","attached":true)") != std::string::npos &&
+          st.find(R"("name":"donor_du_2","attached":true)") != std::string::npos &&
+          st.find(R"("name":"iab_mt_1_mcg","attached":true)") != std::string::npos &&
+          st.find(R"("name":"iab_mt_1_scg","attached":true)") != std::string::npos &&
+          st.find(R"("name":"iab_du_1","attached":true)") != std::string::npos &&
+          st.find(R"("name":"access_ue_1","attached":true)") != std::string::npos) {
+        all_attached = true;
+        break;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    ASSERT_TRUE(all_attached);
+
+    uint8_t           req = 0;
+    std::vector<cf_t> rx_blk(64);
+    for (size_t i = 0; i < kNodes; ++i) {
+      ASSERT_EQ(::zmq_send(rx_socks[i], &req, 1, 0), 1);
+    }
+    for (size_t i = 0; i < kNodes; ++i) {
+      ASSERT_EQ(::zmq_recv(rx_socks[i], rx_blk.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+    }
+  }
+
+  auto step_all = [&]() -> std::vector<float> {
+    const float tx_vals[kNodes] = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f};
+    uint8_t     dummy           = 0;
+    uint8_t     req             = 0;
+    for (size_t i = 0; i < kNodes; ++i) {
+      std::vector<cf_t> buf(64, cf_t{tx_vals[i], 0.0f});
+      EXPECT_EQ(::zmq_recv(tx_socks[i], &dummy, 1, 0), 1);
+      EXPECT_EQ(::zmq_send(tx_socks[i], buf.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+    }
+    for (size_t i = 0; i < kNodes; ++i) {
+      EXPECT_EQ(::zmq_send(rx_socks[i], &req, 1, 0), 1);
+    }
+    std::vector<float> rx_vals(kNodes, 0.0f);
+    for (size_t i = 0; i < kNodes; ++i) {
+      std::vector<cf_t> buf(64);
+      EXPECT_EQ(::zmq_recv(rx_socks[i], buf.data(), 64 * sizeof(cf_t), 0), static_cast<int>(64 * sizeof(cf_t)));
+      rx_vals[i] = buf[0].real();
+    }
+    return rx_vals;
+  };
+
+  // 1. Concurrent dual-parent RF isolation check:
+  //    donor_du_1 <-> iab_mt_1_mcg (1.0 / 3.0), donor_du_2 <-> iab_mt_1_scg (2.0 / 4.0), iab_du_1 <-> access_ue_1 (5.0 / 6.0).
+  auto rx_init = step_all();
+  EXPECT_NEAR(rx_init[0], 3.0f, 1e-4f);
+  EXPECT_NEAR(rx_init[1], 4.0f, 1e-4f);
+  EXPECT_NEAR(rx_init[2], 1.0f, 1e-4f);
+  EXPECT_NEAR(rx_init[3], 2.0f, 1e-4f);
+  EXPECT_NEAR(rx_init[4], 6.0f, 1e-4f);
+  EXPECT_NEAR(rx_init[5], 5.0f, 1e-4f);
+
+  // 2. Cut SCG link -> takes effect on the very next block while MCG + Access remain unaffected.
+  auto t0       = std::chrono::steady_clock::now();
+  auto cut_scg  = send_tcp_cmd(broker.control_port(), R"({"cmd":"cut_link","a":"donor_du_2","b":"iab_mt_1_scg"})");
+  EXPECT_NE(cut_scg.find(R"("ok":true)"), std::string::npos);
+  auto rx_scg_cut = step_all();
+  auto dt_ms      = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+  EXPECT_LT(dt_ms, 50);
+  EXPECT_NEAR(rx_scg_cut[1], 0.0f, 1e-4f);
+  EXPECT_NEAR(rx_scg_cut[3], 0.0f, 1e-4f);
+  EXPECT_NEAR(rx_scg_cut[2], 1.0f, 1e-4f); // MCG unaffected
+  EXPECT_NEAR(rx_scg_cut[5], 5.0f, 1e-4f); // Access unaffected
+
+  // 3. Restore SCG link, then cut MCG link -> takes effect on the very next block while SCG + Access stay live.
+  EXPECT_NE(send_tcp_cmd(broker.control_port(), R"({"cmd":"set_bidir","a":"donor_du_2","b":"iab_mt_1_scg","atten_db":0.0})")
+                .find(R"("ok":true)"),
+            std::string::npos);
+  EXPECT_NE(send_tcp_cmd(broker.control_port(), R"({"cmd":"cut_link","a":"donor_du_1","b":"iab_mt_1_mcg"})")
+                .find(R"("ok":true)"),
+            std::string::npos);
+  auto rx_mcg_cut = step_all();
+  EXPECT_NEAR(rx_mcg_cut[0], 0.0f, 1e-4f);
+  EXPECT_NEAR(rx_mcg_cut[2], 0.0f, 1e-4f);
+  EXPECT_NEAR(rx_mcg_cut[3], 2.0f, 1e-4f); // SCG unaffected
+  EXPECT_NEAR(rx_mcg_cut[5], 5.0f, 1e-4f); // Access unaffected
+
+  broker.stop();
+  for (size_t i = 0; i < kNodes; ++i) {
+    ::zmq_close(tx_socks[i]);
+    ::zmq_close(rx_socks[i]);
+  }
+  ::zmq_ctx_term(ctx);
+}

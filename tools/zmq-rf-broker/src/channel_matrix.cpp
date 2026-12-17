@@ -4,8 +4,10 @@
 #include "channel_matrix.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
+#include <iostream>
 #include <optional>
 #include <sstream>
 
@@ -85,6 +87,58 @@ std::optional<bool> extract_json_bool(const std::string& json, const std::string
     return false;
   }
   return std::nullopt;
+}
+
+std::optional<std::vector<std::string>> extract_json_string_array(const std::string& json, const std::string& key)
+{
+  const std::string needle = "\"" + key + "\"";
+  auto              pos    = json.find(needle);
+  if (pos == std::string::npos) {
+    return std::nullopt;
+  }
+  pos = json.find(':', pos + needle.size());
+  if (pos == std::string::npos) {
+    return std::nullopt;
+  }
+  pos = json.find('[', pos + 1);
+  if (pos == std::string::npos) {
+    return std::nullopt;
+  }
+  auto end = json.find(']', pos + 1);
+  if (end == std::string::npos) {
+    return std::nullopt;
+  }
+  std::vector<std::string> out;
+  size_t                   cur = pos + 1;
+  while (cur < end) {
+    auto q1 = json.find('"', cur);
+    if (q1 == std::string::npos || q1 >= end) {
+      break;
+    }
+    auto q2 = json.find('"', q1 + 1);
+    if (q2 == std::string::npos || q2 >= end) {
+      return std::nullopt;
+    }
+    out.push_back(json.substr(q1 + 1, q2 - q1 - 1));
+    cur = q2 + 1;
+  }
+  return out;
+}
+
+std::vector<std::string> split_csv_names(const std::string& csv)
+{
+  std::vector<std::string> out;
+  std::istringstream       iss(csv);
+  std::string              item;
+  while (std::getline(iss, item, ',')) {
+    const auto first = item.find_first_not_of(" \t");
+    if (first == std::string::npos) {
+      continue;
+    }
+    const auto last = item.find_last_not_of(" \t");
+    out.push_back(item.substr(first, last - first + 1));
+  }
+  return out;
 }
 
 } // namespace
@@ -184,7 +238,39 @@ bool channel_matrix::set_bidir(const std::string& a_name, const std::string& b_n
 
 bool channel_matrix::cut_link(const std::string& a_name, const std::string& b_name)
 {
-  return set_bidir(a_name, b_name, link_params{140.0, 0, true});
+  const int a = find_node(a_name);
+  const int b = find_node(b_name);
+  if (a < 0 || b < 0 || a == b) {
+    return false;
+  }
+  const auto sys_now = std::chrono::system_clock::now();
+  const auto mono_now = std::chrono::steady_clock::now();
+  const int64_t epoch_ns =
+      std::chrono::duration_cast<std::chrono::nanoseconds>(sys_now.time_since_epoch()).count();
+  const int64_t mono_ns =
+      std::chrono::duration_cast<std::chrono::nanoseconds>(mono_now.time_since_epoch()).count();
+
+  cut_link_event ev;
+  ev.a_name    = a_name;
+  ev.b_name    = b_name;
+  ev.cut_epoch_ns = epoch_ns;
+  ev.cut_mono_ns  = mono_ns;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const size_t                n  = node_names_.size();
+    const link_params           lp{140.0, 0, true};
+    links_[static_cast<size_t>(a) * n + static_cast<size_t>(b)] = lp;
+    links_[static_cast<size_t>(b) * n + static_cast<size_t>(a)] = lp;
+    ev.block_before_cut = mix_block_seq_;
+    ev.effective_block  = mix_block_seq_ + 1;
+    pending_cuts_.push_back(ev);
+    last_cut_ = ev;
+  }
+  std::cout << "[zmq-rf-broker] cut_link a=" << a_name << " b=" << b_name
+            << " ts_epoch_ns=" << epoch_ns << " ts_mono_ns=" << mono_ns
+            << " effective_next_block=" << ev.effective_block << "\n"
+            << std::flush;
+  return true;
 }
 
 link_params channel_matrix::get_link(size_t tx_idx, size_t rx_idx) const
@@ -215,6 +301,11 @@ void channel_matrix::configure_half_duplex_audit(bool enabled, double power_thre
       p.a_rx_b_tx_blocks = 0;
       p.a_rx_b_rx_blocks = 0;
     }
+    for (auto& g : audit_groups_) {
+      g.collision_blocks       = 0;
+      g.simultaneous_tx_blocks = 0;
+      g.tx_rx_conflict_blocks  = 0;
+    }
   }
 }
 
@@ -239,6 +330,41 @@ bool channel_matrix::add_half_duplex_pair(const std::string& node_a, const std::
   return true;
 }
 
+bool channel_matrix::add_half_duplex_group(const std::vector<std::string>& nodes)
+{
+  if (nodes.size() < 2) {
+    return false;
+  }
+  std::vector<size_t> indices;
+  indices.reserve(nodes.size());
+  for (const auto& name : nodes) {
+    const int idx = find_node(name);
+    if (idx < 0) {
+      return false;
+    }
+    const size_t uidx = static_cast<size_t>(idx);
+    if (std::find(indices.begin(), indices.end(), uidx) != indices.end()) {
+      return false;
+    }
+    indices.push_back(uidx);
+  }
+  std::vector<size_t> sorted_indices = indices;
+  std::sort(sorted_indices.begin(), sorted_indices.end());
+
+  std::lock_guard<std::mutex> lock(mutex_);
+  for (const auto& existing : audit_groups_) {
+    std::vector<size_t> ex_sorted = existing.node_indices;
+    std::sort(ex_sorted.begin(), ex_sorted.end());
+    if (ex_sorted == sorted_indices) {
+      return true;
+    }
+  }
+  half_duplex_group_audit group;
+  group.node_indices = std::move(indices);
+  audit_groups_.push_back(std::move(group));
+  return true;
+}
+
 void channel_matrix::reset_half_duplex_stats()
 {
   std::lock_guard<std::mutex> lock(mutex_);
@@ -251,12 +377,29 @@ void channel_matrix::reset_half_duplex_stats()
     p.a_rx_b_tx_blocks = 0;
     p.a_rx_b_rx_blocks = 0;
   }
+  for (auto& g : audit_groups_) {
+    g.collision_blocks       = 0;
+    g.simultaneous_tx_blocks = 0;
+    g.tx_rx_conflict_blocks  = 0;
+  }
 }
 
 bool channel_matrix::half_duplex_audit_enabled() const
 {
   std::lock_guard<std::mutex> lock(mutex_);
   return audit_enabled_;
+}
+
+uint64_t channel_matrix::mix_blocks() const
+{
+  std::lock_guard<std::mutex> lock(mutex_);
+  return mix_block_seq_;
+}
+
+std::optional<cut_link_event> channel_matrix::last_cut_event() const
+{
+  std::lock_guard<std::mutex> lock(mutex_);
+  return last_cut_;
 }
 
 void channel_matrix::mix_block(const std::vector<const cf_t*>& tx_inputs,
@@ -269,14 +412,40 @@ void channel_matrix::mix_block(const std::vector<const cf_t*>& tx_inputs,
   }
 
   // Snapshot link parameters under lock so sample math runs without holding the mutex.
-  std::vector<link_params> snapshot;
-  bool                     do_audit        = false;
-  double                   power_threshold = 1e-10;
+  std::vector<link_params>    snapshot;
+  std::vector<cut_link_event> applied_cuts;
+  bool                        do_audit        = false;
+  double                      power_threshold = 1e-10;
   {
     std::lock_guard<std::mutex> lock(mutex_);
+    ++mix_block_seq_;
     snapshot        = links_;
     do_audit        = audit_enabled_;
     power_threshold = audit_power_threshold_;
+    if (!pending_cuts_.empty()) {
+      const auto sys_now = std::chrono::system_clock::now();
+      const auto mono_now = std::chrono::steady_clock::now();
+      const int64_t epoch_ns =
+          std::chrono::duration_cast<std::chrono::nanoseconds>(sys_now.time_since_epoch()).count();
+      const int64_t mono_ns =
+          std::chrono::duration_cast<std::chrono::nanoseconds>(mono_now.time_since_epoch()).count();
+      for (auto& ev : pending_cuts_) {
+        ev.effective_block  = mix_block_seq_;
+        ev.applied_epoch_ns = epoch_ns;
+        ev.applied_mono_ns  = mono_ns;
+        ev.applied          = true;
+        last_cut_           = ev;
+      }
+      applied_cuts.swap(pending_cuts_);
+    }
+  }
+
+  for (const auto& ev : applied_cuts) {
+    const int64_t apply_us = (ev.applied_mono_ns - ev.cut_mono_ns) / 1000;
+    std::cout << "[zmq-rf-broker] cut_link_applied a=" << ev.a_name << " b=" << ev.b_name
+              << " block=" << ev.effective_block << " ts_epoch_ns=" << ev.applied_epoch_ns
+              << " apply_latency_us=" << apply_us << "\n"
+              << std::flush;
   }
 
   for (size_t tx = 0; tx < n; ++tx) {
@@ -356,6 +525,29 @@ void channel_matrix::mix_block(const std::vector<const cf_t*>& tx_inputs,
           }
         }
       }
+      for (auto& group : audit_groups_) {
+        size_t active_cnt = 0;
+        size_t tx_cnt     = 0;
+        for (size_t idx : group.node_indices) {
+          const bool tx = tx_active[idx];
+          const bool rx = rx_active[idx];
+          if (tx || rx) {
+            ++active_cnt;
+          }
+          if (tx) {
+            ++tx_cnt;
+          }
+        }
+        if (active_cnt >= 2) {
+          ++group.collision_blocks;
+          if (tx_cnt >= 2) {
+            ++group.simultaneous_tx_blocks;
+          }
+          if (tx_cnt >= 1) {
+            ++group.tx_rx_conflict_blocks;
+          }
+        }
+      }
     }
   }
 }
@@ -413,7 +605,15 @@ std::string channel_matrix::handle_json_command(const std::string&           cmd
     if (!cut_link(*a, *b)) {
       return R"({"ok":false,"error":"unknown or identical node names"})";
     }
-    return R"({"ok":true,"cmd":"cut_link"})";
+    auto               ev = last_cut_event();
+    std::ostringstream os;
+    os << R"({"ok":true,"cmd":"cut_link","a":")" << *a << R"(","b":")" << *b << '"';
+    if (ev.has_value()) {
+      os << R"(,"ts_epoch_ns":)" << ev->cut_epoch_ns << R"(,"ts_mono_ns":)" << ev->cut_mono_ns
+         << R"(,"block_before_cut":)" << ev->block_before_cut << R"(,"effective_next_block":)" << ev->effective_block;
+    }
+    os << '}';
+    return os.str();
   }
 
   auto append_audit_json = [&](std::ostringstream& os) {
@@ -439,6 +639,22 @@ std::string channel_matrix::handle_json_command(const std::string&           cmd
          << R"(,"a_tx_b_rx_blocks":)" << p.a_tx_b_rx_blocks << R"(,"a_rx_b_tx_blocks":)" << p.a_rx_b_tx_blocks
          << R"(,"a_rx_b_rx_blocks":)" << p.a_rx_b_rx_blocks << '}';
     }
+    os << R"(],"groups":[)";
+    for (size_t i = 0; i < audit_groups_.size(); ++i) {
+      if (i > 0) {
+        os << ',';
+      }
+      const auto& g = audit_groups_[i];
+      os << R"({"nodes":[)";
+      for (size_t j = 0; j < g.node_indices.size(); ++j) {
+        if (j > 0) {
+          os << ',';
+        }
+        os << '"' << node_names_[g.node_indices[j]] << '"';
+      }
+      os << R"(],"collision_blocks":)" << g.collision_blocks << R"(,"simultaneous_tx_blocks":)"
+         << g.simultaneous_tx_blocks << R"(,"tx_rx_conflict_blocks":)" << g.tx_rx_conflict_blocks << '}';
+    }
     os << "]}";
   };
 
@@ -448,12 +664,29 @@ std::string channel_matrix::handle_json_command(const std::string&           cmd
     if (!threshold.has_value()) {
       threshold = extract_json_number(cmd_line, "threshold");
     }
-    const bool reset = extract_json_bool(cmd_line, "reset").value_or(false);
-    auto pair_a      = extract_json_string(cmd_line, "pair_a");
-    auto pair_b      = extract_json_string(cmd_line, "pair_b");
-    if (pair_a.has_value() || pair_b.has_value()) {
-      if (!pair_a || !pair_b || !add_half_duplex_pair(*pair_a, *pair_b)) {
+    const bool reset      = extract_json_bool(cmd_line, "reset").value_or(false);
+    auto       pair_a     = extract_json_string(cmd_line, "pair_a");
+    auto       pair_b     = extract_json_string(cmd_line, "pair_b");
+    auto       pair_c     = extract_json_string(cmd_line, "pair_c");
+    auto       nodes_arr  = extract_json_string_array(cmd_line, "nodes");
+    auto       group_csv  = extract_json_string(cmd_line, "group");
+    if (pair_a.has_value() || pair_b.has_value() || pair_c.has_value()) {
+      if (pair_c.has_value()) {
+        if (!pair_a || !pair_b || !add_half_duplex_group({*pair_a, *pair_b, *pair_c})) {
+          return R"({"ok":false,"error":"invalid half_duplex_audit pair_a/pair_b/pair_c"})";
+        }
+      } else if (!pair_a || !pair_b || !add_half_duplex_pair(*pair_a, *pair_b)) {
         return R"({"ok":false,"error":"invalid half_duplex_audit pair_a/pair_b"})";
+      }
+    }
+    if (nodes_arr.has_value()) {
+      if (!add_half_duplex_group(*nodes_arr)) {
+        return R"({"ok":false,"error":"invalid half_duplex_audit nodes list"})";
+      }
+    }
+    if (group_csv.has_value()) {
+      if (!add_half_duplex_group(split_csv_names(*group_csv))) {
+        return R"({"ok":false,"error":"invalid half_duplex_audit group list"})";
       }
     }
     {
@@ -474,6 +707,11 @@ std::string channel_matrix::handle_json_command(const std::string&           cmd
           p.a_rx_b_tx_blocks = 0;
           p.a_rx_b_rx_blocks = 0;
         }
+        for (auto& g : audit_groups_) {
+          g.collision_blocks       = 0;
+          g.simultaneous_tx_blocks = 0;
+          g.tx_rx_conflict_blocks  = 0;
+        }
       }
       std::ostringstream os;
       os << R"({"ok":true,"cmd":"half_duplex_audit","half_duplex_audit":)";
@@ -486,7 +724,7 @@ std::string channel_matrix::handle_json_command(const std::string&           cmd
   if (*cmd == "status") {
     std::lock_guard<std::mutex> lock(mutex_);
     std::ostringstream          os;
-    os << R"({"ok":true,"nodes":[)";
+    os << R"({"ok":true,"mix_blocks":)" << mix_block_seq_ << R"(,"nodes":[)";
     for (size_t i = 0; i < node_names_.size(); ++i) {
       if (i > 0) {
         os << ',';
@@ -517,6 +755,13 @@ std::string channel_matrix::handle_json_command(const std::string&           cmd
       }
     }
     os << "]";
+    if (last_cut_.has_value()) {
+      os << R"(,"last_cut":{"a":")" << last_cut_->a_name << R"(","b":")" << last_cut_->b_name
+         << R"(","block_before_cut":)" << last_cut_->block_before_cut << R"(,"effective_block":)"
+         << last_cut_->effective_block << R"(,"applied":)" << (last_cut_->applied ? "true" : "false")
+         << R"(,"cut_epoch_ns":)" << last_cut_->cut_epoch_ns << R"(,"applied_epoch_ns":)"
+         << last_cut_->applied_epoch_ns << '}';
+    }
     if (audit_enabled_) {
       os << R"(,"half_duplex_audit":)";
       append_audit_json(os);

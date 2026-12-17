@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -52,6 +53,25 @@ struct half_duplex_pair_audit {
   uint64_t a_tx_b_rx_blocks    = 0;
   uint64_t a_rx_b_tx_blocks    = 0;
   uint64_t a_rx_b_rx_blocks    = 0;
+};
+
+struct half_duplex_group_audit {
+  std::vector<size_t> node_indices;
+  uint64_t            collision_blocks       = 0;
+  uint64_t            simultaneous_tx_blocks = 0;
+  uint64_t            tx_rx_conflict_blocks  = 0;
+};
+
+struct cut_link_event {
+  std::string a_name;
+  std::string b_name;
+  uint64_t    block_before_cut = 0;
+  uint64_t    effective_block  = 0;
+  int64_t     cut_epoch_ns     = 0;
+  int64_t     cut_mono_ns      = 0;
+  int64_t     applied_epoch_ns = 0;
+  int64_t     applied_mono_ns  = 0;
+  bool        applied          = false;
 };
 
 /// Fixed-capacity sample delay line per transmitter for integer-sample propagation delay.
@@ -108,8 +128,11 @@ public:
   /// Configure optional half-duplex RF activity auditing.
   void configure_half_duplex_audit(bool enabled, double power_threshold = 1e-10, bool reset_stats = false);
   bool add_half_duplex_pair(const std::string& node_a, const std::string& node_b);
+  bool add_half_duplex_group(const std::vector<std::string>& nodes);
   void reset_half_duplex_stats();
   [[nodiscard]] bool half_duplex_audit_enabled() const;
+  [[nodiscard]] uint64_t mix_blocks() const;
+  [[nodiscard]] std::optional<cut_link_event> last_cut_event() const;
 
 private:
   std::vector<std::string>             node_names_;
@@ -117,12 +140,16 @@ private:
   mutable std::mutex                   mutex_;
   std::vector<link_params>             links_;  // row-major: tx * N + rx
   std::vector<delay_line>              delays_; // one per TX node
+  uint64_t                             mix_block_seq_ = 0;
+  std::vector<cut_link_event>          pending_cuts_;
+  std::optional<cut_link_event>        last_cut_;
 
   bool                                 audit_enabled_          = false;
   double                               audit_power_threshold_  = 1e-10;
   uint64_t                             audit_blocks_           = 0;
   std::vector<half_duplex_node_stats>  audit_node_stats_;
   std::vector<half_duplex_pair_audit>  audit_pairs_;
+  std::vector<half_duplex_group_audit> audit_groups_;
 };
 
 } // namespace iab::rf_broker
