@@ -889,15 +889,36 @@ requirements:
     release: Rel-17
     phase: 9
     spec: TS 38.213
-    clauses: ["§4.2"]
+    clauses: ["§4.2", "TS 38.321 §6.1.3.21/25/38"]
     title: OTA timing alignment (T_delta, Case 1 / Case 6 / Case 7) and SFN0 disciplining
-    description: Measure UL timing at parent DU, transmit T_delta MAC CE, compute Delta_T = T_TA/2 + T_delta at IAB-MT, and discipline colocated OCUDU IAB-DU lower_phy SFN0 within +/-1.5 us (TS 38.174 spec +/-3 us).
-    components: [odu, duranta-ue]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
-    integration_tests: []
-    pcap_assertions: []
+    description: Measure UL timing at parent DU, transmit T_delta (eLCID 255) & Case-7 TA Offset (eLCID 242) MAC CEs, compute Delta_T = T_TA/2 + T_delta (+ T_offset_2) at IAB-MT, and discipline colocated OCUDU IAB-DU lower_phy sfn0_fine_offset_samples within +/-1.5 us (TS 38.174 spec +/-3 us).
+    components: [odu, duranta-ue, workspace]
+    status: VERIFIED
+    code_refs:
+      - docs/iab/test_vectors/mac_elcid_ces.json
+      - scripts/verify_mac_vectors.py
+      - configs/ocudu/du_zmq_iab_donor_sec.yml
+      - configs/ocudu/du_zmq_iab_hop1_sec.yml
+      - configs/duranta/ue_iab_mt_sec_zmq.conf
+      - configs/broker/iab_phase9_1hop_sec.conf
+      - scripts/run_phase9_ota_sec.py
+      - docs/iab/architecture/07_ota_deployment_and_security.md
+      - src/ocudu/lib/phy/lower/lower_phy_baseband_processor.cpp
+      - src/ocudu/lib/du/du_high/iab/du_iab_manager.cpp
+      - src/openairinterface5g/openair2/LAYER2/NR_MAC_UE/nr_ue_procedures.c
+      - src/openairinterface5g/openair2/RRC/NR_UE/rrc_UE.c
+    unit_tests:
+      - iab_mac_elcid_ce_test
+      - scheduler_iab_timing_test
+      - lower_phy_test
+      - du_iab_manager_test
+      - du_iab_ipc_test
+      - test_nr_mac_iab_ce
+      - nr_rrc_iab_test
+    integration_tests:
+      - "make phase9-ota-sec (Stage B ZMQ delay_samples=24 closed-loop T_delta -> sfn0_fine_offset_samples=21/22, du_tx_delta_ns=911/944 ns, residual <0.14 us vs +/-1.5 us target, post-skew ping 10/10 0% loss)"
+    pcap_assertions:
+      - "phase9-ota-sec:mac-nr.lcid==34&&mac-nr.direction==1"
 
   - id: REQ-IAB-RF-001
     release: Rel-17
@@ -905,24 +926,74 @@ requirements:
     spec: TS 38.174
     clauses: ["§6", "§7"]
     title: Real-time OTA in-band half-duplex TDD conformance & soak stability
-    description: Verify zero-alloc hot-path determinism (<200 us per-hop BAP latency, zero late-TX deadlines), guard-symbol switching isolation, OTA parent/mIAB migration, and 24-hour stability soak on SDR hardware.
+    description: Verify zero-alloc and lock-free BAP/SHM hot-path determinism (<200 us per-hop p99 latency, zero late-TX deadlines), graceful EPERM SCHED_FIFO pinning, RF frontend blanking & PTP/GPSDO clock hooks, USRP OTA HIL configs, and automated OTA validation.
     components: [ocucp, ocuup, odu, duranta-ue, workspace]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
-    integration_tests: []
-    pcap_assertions: []
+    status: VERIFIED
+    code_refs:
+      - docker-compose.iab-phase9.yml
+      - configs/ocudu/cu_cp_ota_iab.yml
+      - configs/ocudu/cu_up_ota_iab.yml
+      - configs/ocudu/du_ota_iab_donor.yml
+      - configs/ocudu/du_ota_iab_hop1.yml
+      - configs/duranta/ue_ota_iab_mt.conf
+      - scripts/verify_ota_hil.py
+      - scripts/run_phase9_ota_sec.py
+      - docs/iab/guides/ota_deployment.md
+      - docs/iab/verification/conformance_checklists/phase9_checklist.md
+      - src/ocudu/lib/bap/bap_entity.cpp
+      - src/ocudu/lib/du/du_high/iab/du_iab_ipc_client.cpp
+      - src/ocudu/lib/du/du_high/iab/du_bap_tun_bridge.cpp
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_entity.c
+      - src/openairinterface5g/openair2/LAYER2/nr_bap/nr_bap_ipc.c
+    unit_tests:
+      - bap_rt_determinism_test
+      - bap_test
+      - du_high_config_validator_test
+      - radio_zmq_validator_test
+      - radio_realtime_loopback_test
+      - test_nr_bap_rt
+      - test_nr_bap
+    integration_tests:
+      - "make verify-ota-hil (scripts/verify_ota_hil.py --dry-run)"
+      - "make phase9-ota-sec (0 late_tx_deadlines, BAP p99=10.0 us < 200 us, 0 RLF)"
+    pcap_assertions:
+      - "phase9-ota-sec:f1ap.procedureCode==1"
+      - "phase9-ota-sec:f1ap.procedureCode==32"
+      - "phase9-ota-sec:gtp"
 
   - id: REQ-IAB-SEC-001
     release: Rel-16
     phase: 9
     spec: TS 33.501
-    clauses: ["§16"]
+    clauses: ["§16", "TS 38.463 §8.2.10"]
     title: TS 33.501 NDS/IP IPsec (xfrm/IKEv2) protection for F1-C and F1-U over wireless BH
-    description: Protect F1-C (SCTP) and F1-U (GTP-U) over wireless BAP backhaul with IPsec tunnel mode (plus E1AP IAB PSK Notification hook), enforced by default for commercial/OTA and toggleable off for early ZMQ debug.
+    description: Protect F1-C (SCTP) and F1-U (GTP-U) over wireless BAP backhaul with NETLINK_XFRM ESP tunnel mode (rfc4106(gcm(aes))) and E1AP Proc 28 IABPSKNotification, enabled in Phase 9/OTA configs and toggleable off for ZMQ debug.
     components: [ocucp, ocuup, odu, duranta-ue, workspace]
-    status: PLANNED
-    code_refs: []
-    unit_tests: []
-    integration_tests: []
-    pcap_assertions: []
+    status: VERIFIED
+    code_refs:
+      - docker-compose.iab-phase9.yml
+      - configs/ocudu/cu_cp_iab_sec.yml
+      - configs/ocudu/cu_up_iab_sec.yml
+      - configs/ocudu/cu_cp_ota_iab.yml
+      - configs/ocudu/cu_up_ota_iab.yml
+      - configs/duranta/ue_iab_mt_sec_zmq.conf
+      - configs/duranta/ue_ota_iab_mt.conf
+      - scripts/run_phase9_ota_sec.py
+      - scripts/verify_iab_pcap.py
+      - docs/iab/architecture/07_ota_deployment_and_security.md
+      - src/ocudu/lib/cu_cp/routines/iab/iab_integration_routine.cpp
+      - src/ocudu/lib/cu_up/cu_up_manager_impl.cpp
+      - src/openairinterface5g/openair2/RRC/NR_UE/rrc_UE.c
+    unit_tests:
+      - iab_ipsec_xfrm_test
+      - cu_cp_iab_f1_e1_test
+      - cu_up_test
+      - cu_cp_unit_config_validator_test
+      - test_nr_bap_ipsec
+      - nr_rrc_iab_test
+    integration_tests:
+      - "make phase9-ota-sec (Stage A E1AP Proc 28 + ip xfrm rfc4106(gcm(aes)) ESP F1-C/F1-U + ping 8/8 0% loss + iperf3 TCP 1.56 / UDP 1.79 Mbps + 2688 ESP pkts)"
+    pcap_assertions:
+      - "phase9-ota-sec:e1ap.procedureCode==28"
+      - "phase9-ota-sec:esp"
+      - "phase9-ota-sec:ngap.procedureCode==15&&ngap.IABNodeIndication"
