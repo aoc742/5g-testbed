@@ -38,6 +38,22 @@ struct link_config {
   link_params params;
 };
 
+struct half_duplex_node_stats {
+  uint64_t tx_active_blocks    = 0;
+  uint64_t rx_active_blocks    = 0;
+  uint64_t tx_rx_overlap_blocks = 0;
+};
+
+struct half_duplex_pair_audit {
+  size_t   node_a_idx          = 0;
+  size_t   node_b_idx          = 0;
+  uint64_t collision_blocks    = 0;
+  uint64_t a_tx_b_tx_blocks    = 0;
+  uint64_t a_tx_b_rx_blocks    = 0;
+  uint64_t a_rx_b_tx_blocks    = 0;
+  uint64_t a_rx_b_rx_blocks    = 0;
+};
+
 /// Fixed-capacity sample delay line per transmitter for integer-sample propagation delay.
 class delay_line {
 public:
@@ -89,12 +105,24 @@ public:
                                   const std::vector<uint64_t>& rx_blocks = {},
                                   const std::vector<uint64_t>& tx_blocks = {});
 
+  /// Configure optional half-duplex RF activity auditing.
+  void configure_half_duplex_audit(bool enabled, double power_threshold = 1e-10, bool reset_stats = false);
+  bool add_half_duplex_pair(const std::string& node_a, const std::string& node_b);
+  void reset_half_duplex_stats();
+  [[nodiscard]] bool half_duplex_audit_enabled() const;
+
 private:
   std::vector<std::string>             node_names_;
   std::unordered_map<std::string, int> name_to_idx_;
   mutable std::mutex                   mutex_;
   std::vector<link_params>             links_;  // row-major: tx * N + rx
   std::vector<delay_line>              delays_; // one per TX node
+
+  bool                                 audit_enabled_          = false;
+  double                               audit_power_threshold_  = 1e-10;
+  uint64_t                             audit_blocks_           = 0;
+  std::vector<half_duplex_node_stats>  audit_node_stats_;
+  std::vector<half_duplex_pair_audit>  audit_pairs_;
 };
 
 } // namespace iab::rf_broker

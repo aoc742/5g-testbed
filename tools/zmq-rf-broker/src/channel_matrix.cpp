@@ -140,7 +140,8 @@ void delay_line::accumulate_delayed(cf_t* dst, size_t count, uint32_t delay_samp
 
 channel_matrix::channel_matrix(std::vector<std::string> node_names, size_t max_delay_samples) :
   node_names_(std::move(node_names)),
-  links_(node_names_.size() * node_names_.size())
+  links_(node_names_.size() * node_names_.size()),
+  audit_node_stats_(node_names_.size())
 {
   delays_.reserve(node_names_.size());
   for (size_t i = 0; i < node_names_.size(); ++i) {
@@ -197,6 +198,67 @@ bool channel_matrix::is_link_active(size_t tx_idx, size_t rx_idx) const
   return get_link(tx_idx, rx_idx).linear_gain() > 0.0f;
 }
 
+void channel_matrix::configure_half_duplex_audit(bool enabled, double power_threshold, bool reset_stats)
+{
+  std::lock_guard<std::mutex> lock(mutex_);
+  audit_enabled_ = enabled;
+  if (power_threshold >= 0.0) {
+    audit_power_threshold_ = power_threshold;
+  }
+  if (reset_stats) {
+    audit_blocks_ = 0;
+    std::fill(audit_node_stats_.begin(), audit_node_stats_.end(), half_duplex_node_stats{});
+    for (auto& p : audit_pairs_) {
+      p.collision_blocks = 0;
+      p.a_tx_b_tx_blocks = 0;
+      p.a_tx_b_rx_blocks = 0;
+      p.a_rx_b_tx_blocks = 0;
+      p.a_rx_b_rx_blocks = 0;
+    }
+  }
+}
+
+bool channel_matrix::add_half_duplex_pair(const std::string& node_a, const std::string& node_b)
+{
+  const int a = find_node(node_a);
+  const int b = find_node(node_b);
+  if (a < 0 || b < 0 || a == b) {
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  for (const auto& p : audit_pairs_) {
+    if ((p.node_a_idx == static_cast<size_t>(a) && p.node_b_idx == static_cast<size_t>(b)) ||
+        (p.node_a_idx == static_cast<size_t>(b) && p.node_b_idx == static_cast<size_t>(a))) {
+      return true;
+    }
+  }
+  half_duplex_pair_audit pair;
+  pair.node_a_idx = static_cast<size_t>(a);
+  pair.node_b_idx = static_cast<size_t>(b);
+  audit_pairs_.push_back(pair);
+  return true;
+}
+
+void channel_matrix::reset_half_duplex_stats()
+{
+  std::lock_guard<std::mutex> lock(mutex_);
+  audit_blocks_ = 0;
+  std::fill(audit_node_stats_.begin(), audit_node_stats_.end(), half_duplex_node_stats{});
+  for (auto& p : audit_pairs_) {
+    p.collision_blocks = 0;
+    p.a_tx_b_tx_blocks = 0;
+    p.a_tx_b_rx_blocks = 0;
+    p.a_rx_b_tx_blocks = 0;
+    p.a_rx_b_rx_blocks = 0;
+  }
+}
+
+bool channel_matrix::half_duplex_audit_enabled() const
+{
+  std::lock_guard<std::mutex> lock(mutex_);
+  return audit_enabled_;
+}
+
 void channel_matrix::mix_block(const std::vector<const cf_t*>& tx_inputs,
                                std::vector<cf_t*>&             rx_outputs,
                                size_t                          count)
@@ -208,9 +270,13 @@ void channel_matrix::mix_block(const std::vector<const cf_t*>& tx_inputs,
 
   // Snapshot link parameters under lock so sample math runs without holding the mutex.
   std::vector<link_params> snapshot;
+  bool                     do_audit        = false;
+  double                   power_threshold = 1e-10;
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    snapshot = links_;
+    snapshot        = links_;
+    do_audit        = audit_enabled_;
+    power_threshold = audit_power_threshold_;
   }
 
   for (size_t tx = 0; tx < n; ++tx) {
@@ -230,6 +296,65 @@ void channel_matrix::mix_block(const std::vector<const cf_t*>& tx_inputs,
       const float        gain = lp.linear_gain();
       if (gain > 0.0f) {
         delays_[tx].accumulate_delayed(rx_outputs[rx], count, lp.delay_samples, gain);
+      }
+    }
+  }
+
+  if (do_audit) {
+    auto block_active = [count, power_threshold](const cf_t* buf) -> bool {
+      if (buf == nullptr) {
+        return false;
+      }
+      const float thresh = static_cast<float>(power_threshold);
+      for (size_t i = 0; i < count; ++i) {
+        if (std::norm(buf[i]) > thresh) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    std::vector<bool> tx_active(n, false);
+    std::vector<bool> rx_active(n, false);
+    for (size_t i = 0; i < n; ++i) {
+      tx_active[i] = block_active(tx_inputs[i]);
+      rx_active[i] = block_active(rx_outputs[i]);
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (audit_enabled_) {
+      ++audit_blocks_;
+      for (size_t i = 0; i < n; ++i) {
+        if (tx_active[i]) {
+          ++audit_node_stats_[i].tx_active_blocks;
+        }
+        if (rx_active[i]) {
+          ++audit_node_stats_[i].rx_active_blocks;
+        }
+        if (tx_active[i] && rx_active[i]) {
+          ++audit_node_stats_[i].tx_rx_overlap_blocks;
+        }
+      }
+      for (auto& pair : audit_pairs_) {
+        const bool a_tx = tx_active[pair.node_a_idx];
+        const bool a_rx = rx_active[pair.node_a_idx];
+        const bool b_tx = tx_active[pair.node_b_idx];
+        const bool b_rx = rx_active[pair.node_b_idx];
+        if ((a_tx || a_rx) && (b_tx || b_rx)) {
+          ++pair.collision_blocks;
+          if (a_tx && b_tx) {
+            ++pair.a_tx_b_tx_blocks;
+          }
+          if (a_tx && b_rx) {
+            ++pair.a_tx_b_rx_blocks;
+          }
+          if (a_rx && b_tx) {
+            ++pair.a_rx_b_tx_blocks;
+          }
+          if (a_rx && b_rx) {
+            ++pair.a_rx_b_rx_blocks;
+          }
+        }
       }
     }
   }
@@ -291,6 +416,73 @@ std::string channel_matrix::handle_json_command(const std::string&           cmd
     return R"({"ok":true,"cmd":"cut_link"})";
   }
 
+  auto append_audit_json = [&](std::ostringstream& os) {
+    os << R"({"enabled":)" << (audit_enabled_ ? "true" : "false") << R"(,"power_threshold":)"
+       << audit_power_threshold_ << R"(,"audited_blocks":)" << audit_blocks_ << R"(,"nodes":[)";
+    for (size_t i = 0; i < node_names_.size(); ++i) {
+      if (i > 0) {
+        os << ',';
+      }
+      const auto& st = audit_node_stats_[i];
+      os << R"({"name":")" << node_names_[i] << R"(","tx_active_blocks":)" << st.tx_active_blocks
+         << R"(,"rx_active_blocks":)" << st.rx_active_blocks << R"(,"tx_rx_overlap_blocks":)"
+         << st.tx_rx_overlap_blocks << '}';
+    }
+    os << R"(],"pairs":[)";
+    for (size_t i = 0; i < audit_pairs_.size(); ++i) {
+      if (i > 0) {
+        os << ',';
+      }
+      const auto& p = audit_pairs_[i];
+      os << R"({"a":")" << node_names_[p.node_a_idx] << R"(","b":")" << node_names_[p.node_b_idx]
+         << R"(","collision_blocks":)" << p.collision_blocks << R"(,"a_tx_b_tx_blocks":)" << p.a_tx_b_tx_blocks
+         << R"(,"a_tx_b_rx_blocks":)" << p.a_tx_b_rx_blocks << R"(,"a_rx_b_tx_blocks":)" << p.a_rx_b_tx_blocks
+         << R"(,"a_rx_b_rx_blocks":)" << p.a_rx_b_rx_blocks << '}';
+    }
+    os << "]}";
+  };
+
+  if (*cmd == "half_duplex_audit") {
+    auto enabled   = extract_json_bool(cmd_line, "enabled");
+    auto threshold = extract_json_number(cmd_line, "power_threshold");
+    if (!threshold.has_value()) {
+      threshold = extract_json_number(cmd_line, "threshold");
+    }
+    const bool reset = extract_json_bool(cmd_line, "reset").value_or(false);
+    auto pair_a      = extract_json_string(cmd_line, "pair_a");
+    auto pair_b      = extract_json_string(cmd_line, "pair_b");
+    if (pair_a.has_value() || pair_b.has_value()) {
+      if (!pair_a || !pair_b || !add_half_duplex_pair(*pair_a, *pair_b)) {
+        return R"({"ok":false,"error":"invalid half_duplex_audit pair_a/pair_b"})";
+      }
+    }
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      if (enabled.has_value()) {
+        audit_enabled_ = *enabled;
+      }
+      if (threshold.has_value() && *threshold >= 0.0) {
+        audit_power_threshold_ = *threshold;
+      }
+      if (reset) {
+        audit_blocks_ = 0;
+        std::fill(audit_node_stats_.begin(), audit_node_stats_.end(), half_duplex_node_stats{});
+        for (auto& p : audit_pairs_) {
+          p.collision_blocks = 0;
+          p.a_tx_b_tx_blocks = 0;
+          p.a_tx_b_rx_blocks = 0;
+          p.a_rx_b_tx_blocks = 0;
+          p.a_rx_b_rx_blocks = 0;
+        }
+      }
+      std::ostringstream os;
+      os << R"({"ok":true,"cmd":"half_duplex_audit","half_duplex_audit":)";
+      append_audit_json(os);
+      os << '}';
+      return os.str();
+    }
+  }
+
   if (*cmd == "status") {
     std::lock_guard<std::mutex> lock(mutex_);
     std::ostringstream          os;
@@ -324,7 +516,12 @@ std::string channel_matrix::handle_json_command(const std::string&           cmd
         }
       }
     }
-    os << "]}";
+    os << "]";
+    if (audit_enabled_) {
+      os << R"(,"half_duplex_audit":)";
+      append_audit_json(os);
+    }
+    os << "}";
     return os.str();
   }
 

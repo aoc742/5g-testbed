@@ -1,0 +1,75 @@
+# OCUDU Mobile IAB-DU (odu) Configuration — Phase 7 Part B Rel-18 mIAB Inter-Donor
+# Shares Linux netns/IPC with miab-mt; remains F1-C/F1-U anchored at Donor-CU 1 (10.53.1.10 / 10.53.2.11)
+# across miab-mt migration onto Donor-DU 2 (10.53.3.x -> 10.53.4.y).
+
+gnb_id: 411
+gnb_id_bit_length: 22
+gnb_du_id: 2
+
+buffer_pool:
+  nof_segments: 65536
+
+du:
+  rlc:
+    pdu_recycler_size: 16384
+
+f1ap:
+  cu_cp_addr: 10.53.1.10
+  bind_addr: "0.0.0.0"
+
+f1u:
+  socket:
+    - bind_addr: "0.0.0.0"
+
+iab:
+  du_role: miab_du
+  bap_address: 0
+  bap_tun_ip_cidr: "auto"
+  ipc_uds_path: /run/iab-ipc/iab_ctrl.sock
+
+ru_sdr:
+  device_driver: zmq
+  device_args: tx_port=tcp://10.53.1.20:4558,rx_port=tcp://10.53.1.15:4658,base_srate=23.04e6
+  srate: 23.04
+  tx_gain: 0
+  rx_gain: 0
+
+cell_cfg:
+  dl_arfcn: 632628
+  band: 78
+  channel_bandwidth_MHz: 20
+  common_scs: 30
+  plmn: "00101"
+  tac: 7
+  pci: 20
+  sector_id: 32
+  pdcch:
+    common:
+      ss0_index: 0
+      coreset0_index: 6
+  prach:
+    prach_config_index: 159
+  pdsch:
+    mcs_table: qam64
+  pusch:
+    mcs_table: qam64
+  slicing:
+    - sst: 1
+  iab:
+    iab_support: false
+    mobile_iab_support: false
+    iab_barred: false
+    mobile_iab_barred: false
+    mobile_iab_cell: true
+
+log:
+  filename: /logs/ocudu/miab_du.log
+  all_level: info
+
+pcap:
+  f1ap_enable: true
+  f1ap_filename: /pcaps/miab_du_f1ap.pcap
+  f1u_enable: true
+  f1u_filename: /pcaps/miab_du_f1u.pcap
+  mac_enable: true
+  mac_filename: /pcaps/miab_du_mac.pcap

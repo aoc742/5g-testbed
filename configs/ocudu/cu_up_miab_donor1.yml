@@ -1,0 +1,41 @@
+# OCUDU Donor CU-UP 1 (ocuup) Configuration — Phase 7 Part B Rel-18 mIAB Inter-Donor
+# Terminates E1 (cu-cp-1), N3/NG-U (Open5GS UPF), and F1-U (donor-du-1 + anchored miab-du).
+
+gnb_id: 411
+gnb_id_bit_length: 22
+
+buffer_pool:
+  nof_segments: 65536
+
+cu_up:
+  max_nof_ues: 64
+  plmn_list:
+    - "00101"
+
+  # E1 interface toward Donor CU-CP 1 (ran_net)
+  e1ap:
+    gateways:
+      - addrs: 10.53.1.10
+        bind_addrs: 10.53.1.11
+
+  # N3 / NG-U interface toward Open5GS UPF (ran_net)
+  ngu:
+    socket:
+      - bind_addr: 10.53.1.11
+
+  # F1-U user-plane interface toward Donor-DU 1 (isolated f1u_net)
+  f1u:
+    socket:
+      - bind_addr: 10.53.2.11
+
+log:
+  filename: /logs/ocudu/cu_up.log
+  all_level: info
+
+pcap:
+  e1ap_enable: true
+  e1ap_filename: /pcaps/cu_up_e1ap.pcap
+  f1u_enable: true
+  f1u_filename: /pcaps/cu_up_f1u.pcap
+  n3_enable: true
+  n3_filename: /pcaps/cu_up_n3.pcap

@@ -1,0 +1,99 @@
+# OCUDU F1-Terminating Donor-CU 1 (ocucp) Configuration — Phase 7 Part B Rel-18 mIAB Inter-Donor
+# Terminates N2 (AMF), E1 (cu-up-1), Xn-C (cu-cp-2), and anchored F1-C (donor-du-1 + roaming miab-du).
+
+gnb_id: 411
+gnb_id_bit_length: 22
+
+buffer_pool:
+  nof_segments: 32768
+
+cu_cp:
+  max_nof_ues: 64
+  request_pdu_session_timeout: 40
+  inactivity_timer: 7200
+
+  # Strict TS 38.413 authorization is enforced by default (iab_allow_unauth_open5gs: false).
+  # For unmodified Open5GS lab tests, override at launch with:
+  #   --cu_cp.iab.iab_allow_unauth_open5gs=true
+  iab:
+    enabled: true
+    mobile_iab_enabled: true
+    iab_allow_unauth_open5gs: false
+    default_bap_address: 1
+    f1_ip_pool_prefix: "10.53.3."
+
+  # Xn-C interface toward Target Non-F1-Terminating Donor-CU 2 (10.53.1.30:38422)
+  xnap:
+    gateways:
+      - bind_addrs:
+          - 10.53.1.10
+        connections:
+          - peer_addrs:
+              - 10.53.1.30
+
+  # Inter-CU Event A3 Mobility toward Donor-DU 2 external cell (0x670000, PCI=10)
+  mobility:
+    trigger_handover_from_measurements: true
+    report_configs:
+      - report_cfg_id: 1
+        report_type: event_triggered
+        event_triggered_report_type: a3
+        meas_trigger_quantity: rsrp
+        meas_trigger_quantity_offset_db: 2
+        hysteresis_db: 1
+        time_to_trigger_ms: 40
+        report_interval_ms: 480
+    cells:
+      # Donor-DU 1 internal cell (gnb_id=411, sector_id=0, PCI=1)
+      - nr_cell_id: 0x66c000
+        ncells:
+          - nr_cell_id: 0x670000
+            report_configs: [1]
+      # Anchored mIAB-DU internal cell (gnb_id=411, sector_id=32, PCI=20)
+      - nr_cell_id: 0x66c020
+      # Donor-DU 2 external neighbor cell (gnb_id=412, sector_id=0, PCI=10)
+      - nr_cell_id: 0x670000
+        gnb_id_bit_length: 22
+        pci: 10
+        plmn: "00101"
+        tac: 7
+        band: 78
+        ssb_arfcn: 632352
+        ssb_scs: 30
+        ssb_period: 10
+        ssb_offset: 0
+        ssb_duration: 5
+
+  # N2 interface toward Open5GS AMF (SCTP port 38412)
+  amf:
+    addr: 10.53.1.2
+    port: 38412
+    bind_addr: 10.53.1.10
+    supported_tracking_areas:
+      - tac: 7
+        plmn_list:
+          - plmn: "00101"
+            tai_slice_support_list:
+              - sst: 1
+
+  # E1 interface toward OCUDU CU-UP 1 (SCTP)
+  e1ap:
+    bind_addr: 10.53.1.10
+
+  # F1-C interface toward Donor-DU 1 & anchored mIAB-DU (SCTP port 38472)
+  f1ap:
+    bind_addr: 10.53.1.10
+
+log:
+  filename: /logs/ocudu/cu_cp_1.log
+  all_level: info
+
+pcap:
+  ngap_enable: true
+  ngap_filename: /pcaps/cu_cp_1_ngap.pcap
+  e1ap_enable: true
+  e1ap_filename: /pcaps/cu_cp_1_e1ap.pcap
+  f1ap_enable: true
+  f1ap_filename: /pcaps/cu_cp_1_f1ap.pcap
+  xnap_enable: true
+  xnap_filename: /pcaps/cu_cp_1_xnap.pcap

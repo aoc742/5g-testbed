@@ -1,0 +1,354 @@
+name: ocudu-duranta-5g
+
+# Dual-Donor Rel-18 Mobile IAB (mIAB) Inter-Donor Migration over XnAP (Phase 7 Part B: REQ-IAB-MIAB-001)
+#   - open5gs       (10.53.1.2)              - 5G Core (AMF/SMF/UPF/MongoDB)
+#   - cu-cp-1       (10.53.1.10)             - F1-Terminating Donor-CU 1 (gnb_id=411, Xn-C, ADDIP)
+#   - cu-up-1       (10.53.1.11, 10.53.2.11) - Donor-CU-UP 1 (anchors miab-du + access-ue DRBs)
+#   - donor-du-1    (10.53.1.12, 10.53.2.12) - Donor-DU 1 (PCI=1, ocudubap0 10.53.3.1/24)
+#   - cu-cp-2       (10.53.1.30)             - Non-F1-Terminating Target Donor-CU 2 (gnb_id=412, Xn-C)
+#   - cu-up-2       (10.53.1.31, 10.53.2.31) - Target Donor-CU-UP 2 (terminates miab-mt OAM PDU session)
+#   - donor-du-2    (10.53.1.32, 10.53.2.32) - Donor-DU 2 (PCI=10, ocudubap0 10.53.4.1/24)
+#   - zmq-rf-broker (10.53.1.15)             - 5-node RF-isolated ZMQ matrix
+#   - miab-mt       (10.53.1.20)             - Duranta mIAB-MT (IMSI 001010123456780, OAM DRB1, oaibap0, ADDIP)
+#   - miab-du       (shares miab-mt netns/ipc) - OCUDU mIAB-DU (PCI=20, anchored to cu-cp-1/cu-up-1)
+#   - access-ue     (10.53.1.22)             - Standard Access UE under mIAB-DU (IMSI 001010123456782)
+
+x-ocudu-common: &ocudu-common
+  image: ocudu-dev:ubuntu24.04
+  tty: true
+  stdin_open: true
+  cap_add:
+    - NET_ADMIN
+    - SYS_PTRACE
+  security_opt:
+    - seccomp:unconfined
+  environment:
+    RUN_MODE: ${RUN_MODE:-dev}
+    BUILD_JOBS: ${BUILD_JOBS:-6}
+    CCACHE_DIR: /ccache
+  volumes:
+    - ./src/ocudu:/workspace/ocudu
+    - ./configs/ocudu:/configs:ro
+    - ./logs:/logs
+    - ./pcaps:/pcaps
+    - ocudu-build:/workspace/ocudu-build
+    - ocudu-ccache:/ccache
+
+services:
+  open5gs:
+    image: open5gs-dev:ubuntu24.04
+    container_name: open5gs
+    hostname: open5gs
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      - net.ipv4.ip_forward=1
+    environment:
+      UE_IMSI: ${UE_IMSI:-001010123456780}
+      UE_KEY: ${UE_KEY:-00112233445566778899aabbccddeeff}
+      UE_OPC: ${UE_OPC:-63bfa50ee6523365ff14c1f45f88737d}
+      UE_APN: ${UE_APN:-internet}
+    volumes:
+      - ./configs/open5gs/amf.yaml:/etc/open5gs/amf.yaml:ro
+      - ./configs/open5gs/smf.yaml:/etc/open5gs/smf.yaml:ro
+      - ./configs/open5gs/upf.yaml:/etc/open5gs/upf.yaml:ro
+      - ./logs:/logs
+      - open5gs-mongo:/var/lib/mongodb
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.2
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -x open5gs-amfd && pgrep -x open5gs-upfd"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  cu-cp-1:
+    <<: *ocudu-common
+    container_name: cu-cp-1
+    hostname: cu-cp-1
+    depends_on:
+      open5gs:
+        condition: service_healthy
+    sysctls:
+      net.sctp.addip_enable: "1"
+      net.sctp.addip_noauth_enable: "1"
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: cu_cp
+      OCUDU_CONFIG: /configs/cu_cp_miab_donor1.yml
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.10
+
+  cu-up-1:
+    <<: *ocudu-common
+    container_name: cu-up-1
+    hostname: cu-up-1
+    depends_on:
+      - cu-cp-1
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: cu_up
+      OCUDU_CONFIG: /configs/cu_up_miab_donor1.yml
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.11
+      f1u_net:
+        ipv4_address: 10.53.2.11
+
+  donor-du-1:
+    <<: *ocudu-common
+    container_name: donor-du-1
+    hostname: donor-du-1
+    depends_on:
+      cu-cp-1:
+        condition: service_started
+      cu-up-1:
+        condition: service_started
+      zmq-rf-broker:
+        condition: service_healthy
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.rp_filter=0
+      - net.ipv4.conf.default.rp_filter=0
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: du
+      OCUDU_CONFIG: /configs/du_zmq_miab_donor1.yml
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.12
+      f1u_net:
+        ipv4_address: 10.53.2.12
+
+  cu-cp-2:
+    <<: *ocudu-common
+    container_name: cu-cp-2
+    hostname: cu-cp-2
+    depends_on:
+      open5gs:
+        condition: service_healthy
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: cu_cp
+      OCUDU_CONFIG: /configs/cu_cp_miab_donor2.yml
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.30
+
+  cu-up-2:
+    <<: *ocudu-common
+    container_name: cu-up-2
+    hostname: cu-up-2
+    depends_on:
+      - cu-cp-2
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: cu_up
+      OCUDU_CONFIG: /configs/cu_up_miab_donor2.yml
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.31
+      f1u_net:
+        ipv4_address: 10.53.2.31
+
+  donor-du-2:
+    <<: *ocudu-common
+    container_name: donor-du-2
+    hostname: donor-du-2
+    depends_on:
+      cu-cp-2:
+        condition: service_started
+      cu-up-2:
+        condition: service_started
+      zmq-rf-broker:
+        condition: service_healthy
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.rp_filter=0
+      - net.ipv4.conf.default.rp_filter=0
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: du
+      OCUDU_CONFIG: /configs/du_zmq_miab_donor2.yml
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.32
+      f1u_net:
+        ipv4_address: 10.53.2.32
+
+  zmq-rf-broker:
+    image: ocudu-dev:ubuntu24.04
+    container_name: zmq-rf-broker
+    hostname: zmq-rf-broker
+    volumes:
+      - ./tools/zmq-rf-broker:/tools/zmq-rf-broker:ro
+      - ./configs/broker:/configs/broker:ro
+      - broker-build:/workspace/broker-build
+    entrypoint:
+      - bash
+      - -lc
+      - >-
+        set -e;
+        if [ ! -x /workspace/broker-build/zmq-rf-broker ] || [ -n "$$(find /tools/zmq-rf-broker/src /tools/zmq-rf-broker/CMakeLists.txt -newer /workspace/broker-build/zmq-rf-broker -print -quit 2>/dev/null)" ]; then
+          cmake -S /tools/zmq-rf-broker -B /workspace/broker-build -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF &&
+          cmake --build /workspace/broker-build --target zmq-rf-broker -j$${BUILD_JOBS:-6};
+        fi;
+        exec /workspace/broker-build/zmq-rf-broker --config /configs/broker/miab_interdonor_2donor_1miab_1ue.conf
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.15
+    healthcheck:
+      test: ["CMD-SHELL", "ss -ltn | grep -q ':5555'"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  miab-mt:
+    image: duranta-ue-dev:ubuntu24.04
+    container_name: miab-mt
+    hostname: miab-mt
+    ipc: shareable
+    tty: true
+    stdin_open: true
+    depends_on:
+      donor-du-1:
+        condition: service_started
+      donor-du-2:
+        condition: service_started
+      zmq-rf-broker:
+        condition: service_healthy
+    cap_add:
+      - NET_ADMIN
+      - SYS_PTRACE
+    security_opt:
+      - seccomp:unconfined
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      net.sctp.addip_enable: "1"
+      net.sctp.addip_noauth_enable: "1"
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      UE_CONFIG: /configs/ue_miab_mt_zmq.conf
+    volumes:
+      - ./src/openairinterface5g:/workspace/openairinterface5g
+      - ./configs/duranta:/configs:ro
+      - ./logs:/logs
+      - ./pcaps:/pcaps
+      - duranta-build:/workspace/duranta-build
+      - duranta-ccache:/ccache
+      - miab-ipc:/run/iab-ipc
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.20
+
+  miab-du:
+    image: ocudu-dev:ubuntu24.04
+    container_name: miab-du
+    network_mode: "service:miab-mt"
+    ipc: "service:miab-mt"
+    tty: true
+    stdin_open: true
+    depends_on:
+      miab-mt:
+        condition: service_started
+    cap_add:
+      - NET_ADMIN
+      - SYS_PTRACE
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: du
+      OCUDU_CONFIG: /configs/du_zmq_miab_du.yml
+    volumes:
+      - ./src/ocudu:/workspace/ocudu
+      - ./configs/ocudu:/configs:ro
+      - ./logs:/logs
+      - ./pcaps:/pcaps
+      - ocudu-build:/workspace/ocudu-build
+      - ocudu-ccache:/ccache
+      - miab-ipc:/run/iab-ipc
+
+  access-ue:
+    image: duranta-ue-dev:ubuntu24.04
+    container_name: access-ue
+    hostname: access-ue
+    tty: true
+    stdin_open: true
+    depends_on:
+      miab-du:
+        condition: service_started
+      zmq-rf-broker:
+        condition: service_healthy
+    cap_add:
+      - NET_ADMIN
+      - SYS_PTRACE
+    security_opt:
+      - seccomp:unconfined
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      UE_CONFIG: /configs/ue_access_miab_zmq.conf
+    volumes:
+      - ./src/openairinterface5g:/workspace/openairinterface5g
+      - ./configs/duranta:/configs:ro
+      - ./logs:/logs
+      - ./pcaps:/pcaps
+      - duranta-build:/workspace/duranta-build
+      - duranta-ccache:/ccache
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.22
+
+networks:
+  ran_net:
+    name: ocudu_ran_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.53.1.0/24
+          gateway: 10.53.1.1
+  f1u_net:
+    name: ocudu_f1u_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.53.2.0/24
+          gateway: 10.53.2.1
+
+volumes:
+  open5gs-mongo:
+  ocudu-build:
+  ocudu-ccache:
+  duranta-build:
+  duranta-ccache:
+  broker-build:
+  miab-ipc:

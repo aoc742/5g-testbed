@@ -1,0 +1,81 @@
+# OCUDU Donor DU (odu) Configuration — Phase 7 Part A Half-Duplex TDD (DCI 2_5, Guard Symbols, Pre-BSR)
+# Broadcasts SIB1 iab-Support-r16, transmits DCI 2_5 (AI-RNTI=65520), and honors Guard Symbols & Pre-BSR MAC CEs.
+
+gnb_id: 411
+gnb_id_bit_length: 22
+gnb_du_id: 0
+
+buffer_pool:
+  nof_segments: 65536
+
+du:
+  rlc:
+    pdu_recycler_size: 16384
+
+f1ap:
+  cu_cp_addr: 10.53.1.10
+  bind_addr: 10.53.1.12
+
+f1u:
+  socket:
+    - bind_addr: 10.53.2.12
+
+iab:
+  du_role: donor_du
+  bap_address: 1
+  bap_tun_ifname: ocudubap0
+  bap_tun_ip_cidr: "10.53.3.1/24"
+  iab_tnl_ipv4_pool_prefix: "10.53.3."
+  dci_2_5_enabled: true
+  ai_rnti: 65520
+  dci_2_5_payload_size_bits: 16
+  dci_2_5_period_slots: 20
+  dci_2_5_active_ai_index: 1
+  pre_bsr_enabled: true
+  guard_symbols_enabled: true
+
+ru_sdr:
+  device_driver: zmq
+  device_args: tx_port=tcp://10.53.1.12:4556,rx_port=tcp://10.53.1.15:4656,base_srate=23.04e6
+  srate: 23.04
+  tx_gain: 0
+  rx_gain: 0
+
+cell_cfg:
+  dl_arfcn: 632628
+  band: 78
+  channel_bandwidth_MHz: 20
+  common_scs: 30
+  plmn: "00101"
+  tac: 7
+  pci: 1
+  pdcch:
+    common:
+      ss0_index: 0
+      coreset0_index: 6
+  prach:
+    prach_config_index: 159
+  pdsch:
+    mcs_table: qam64
+  pusch:
+    mcs_table: qam64
+  slicing:
+    - sst: 1
+  iab:
+    iab_support: true
+    mobile_iab_support: false
+    iab_barred: false
+    mobile_iab_barred: false
+    mobile_iab_cell: false
+
+log:
+  filename: /logs/ocudu/du.log
+  all_level: info
+
+pcap:
+  f1ap_enable: true
+  f1ap_filename: /pcaps/du_f1ap.pcap
+  f1u_enable: true
+  f1u_filename: /pcaps/du_f1u.pcap
+  mac_enable: true
+  mac_filename: /pcaps/du_mac.pcap

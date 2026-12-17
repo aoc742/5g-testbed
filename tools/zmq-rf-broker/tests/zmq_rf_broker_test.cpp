@@ -121,10 +121,17 @@ std::string send_tcp_cmd(uint16_t port, const std::string& line)
   }
   std::string payload = line + "\n";
   (void)::send(fd, payload.data(), payload.size(), 0);
+  std::string resp;
   char        buf[1024]{};
-  ssize_t     n = ::recv(fd, buf, sizeof(buf) - 1, 0);
+  while (resp.find('\n') == std::string::npos) {
+    ssize_t n = ::recv(fd, buf, sizeof(buf), 0);
+    if (n <= 0) {
+      break;
+    }
+    resp.append(buf, static_cast<size_t>(n));
+  }
   ::close(fd);
-  return (n > 0) ? std::string(buf, static_cast<size_t>(n)) : "";
+  return resp;
 }
 
 } // namespace
@@ -512,4 +519,66 @@ TEST(ZmqRfBrokerIntegrationTest, AttachedNodeWithBufferedTxAndMissingRxDetachesW
     ::zmq_close(s);
   }
   ::zmq_ctx_term(ctx);
+}
+
+TEST(ChannelMatrixTest, HalfDuplexAuditTracksTddIsolationAndCollisions)
+{
+  channel_matrix mat({"donor_du", "iab_mt_1", "iab_du_1", "access_ue_1"});
+  ASSERT_TRUE(mat.set_bidir("donor_du", "iab_mt_1", link_params{0.0, 0, false}));
+  ASSERT_TRUE(mat.set_bidir("iab_du_1", "access_ue_1", link_params{0.0, 0, false}));
+
+  // Disabled by default: status omits half_duplex_audit section.
+  std::string st_off = mat.handle_json_command(R"({"cmd":"status"})");
+  EXPECT_EQ(st_off.find("half_duplex_audit"), std::string::npos);
+
+  // Invalid pair is rejected.
+  std::string bad_pair =
+      mat.handle_json_command(R"({"cmd":"half_duplex_audit","enabled":true,"pair_a":"iab_mt_1","pair_b":"unknown"})");
+  EXPECT_NE(bad_pair.find(R"("ok":false)"), std::string::npos);
+
+  // Enable half_duplex_audit for colocated pair (iab_mt_1, iab_du_1).
+  std::string en = mat.handle_json_command(
+      R"({"cmd":"half_duplex_audit","enabled":true,"pair_a":"iab_mt_1","pair_b":"iab_du_1","threshold":1e-6,"reset":true})");
+  EXPECT_NE(en.find(R"("ok":true)"), std::string::npos);
+  EXPECT_NE(en.find(R"("enabled":true)"), std::string::npos);
+
+  std::vector<cf_t> active(8, cf_t{0.5f, 0.0f});
+  std::vector<cf_t> silent(8, cf_t{0.0f, 0.0f});
+  std::vector<cf_t> rx0(8), rx1(8), rx2(8), rx3(8);
+  std::vector<cf_t*> rx_out = {rx0.data(), rx1.data(), rx2.data(), rx3.data()};
+
+  // Block 1 (Half-Frame 0 BH DL): donor_du TX active -> iab_mt_1 RX active; iab_du_1 silent.
+  mat.mix_block({active.data(), silent.data(), silent.data(), silent.data()}, rx_out, 8);
+
+  // Block 2 (Half-Frame 1 Access DL): iab_du_1 TX active -> access_ue_1 RX active; BH silent.
+  mat.mix_block({silent.data(), silent.data(), active.data(), silent.data()}, rx_out, 8);
+
+  std::string clean_rep = mat.handle_json_command(R"({"cmd":"half_duplex_audit"})");
+  EXPECT_NE(clean_rep.find(R"("audited_blocks":2)"), std::string::npos) << clean_rep;
+  EXPECT_NE(clean_rep.find(R"("name":"iab_mt_1","tx_active_blocks":0,"rx_active_blocks":1,"tx_rx_overlap_blocks":0)"),
+            std::string::npos)
+      << clean_rep;
+  EXPECT_NE(clean_rep.find(R"("name":"iab_du_1","tx_active_blocks":1,"rx_active_blocks":0,"tx_rx_overlap_blocks":0)"),
+            std::string::npos)
+      << clean_rep;
+  EXPECT_NE(clean_rep.find(R"("a":"iab_mt_1","b":"iab_du_1","collision_blocks":0)"), std::string::npos) << clean_rep;
+
+  // Block 3 (Violation): donor_du TX -> iab_mt_1 RX active AT SAME TIME as iab_du_1 TX active!
+  mat.mix_block({active.data(), silent.data(), active.data(), silent.data()}, rx_out, 8);
+
+  // Block 4 (Violation): iab_mt_1 TX active AT SAME TIME as iab_du_1 TX active!
+  mat.mix_block({silent.data(), active.data(), active.data(), silent.data()}, rx_out, 8);
+
+  std::string st_on = mat.handle_json_command(R"({"cmd":"status"})");
+  EXPECT_NE(st_on.find(R"("half_duplex_audit":)"), std::string::npos) << st_on;
+  EXPECT_NE(st_on.find(R"("audited_blocks":4)"), std::string::npos) << st_on;
+  EXPECT_NE(st_on.find(
+                R"("a":"iab_mt_1","b":"iab_du_1","collision_blocks":2,"a_tx_b_tx_blocks":1,"a_tx_b_rx_blocks":0,"a_rx_b_tx_blocks":1,"a_rx_b_rx_blocks":0)"),
+            std::string::npos)
+      << st_on;
+
+  // Reset zeroes counters while keeping audit enabled.
+  std::string rst = mat.handle_json_command(R"({"cmd":"half_duplex_audit","reset":true})");
+  EXPECT_NE(rst.find(R"("audited_blocks":0)"), std::string::npos) << rst;
+  EXPECT_NE(rst.find(R"("collision_blocks":0)"), std::string::npos) << rst;
 }
