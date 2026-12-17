@@ -33,6 +33,7 @@ MIN_BH_EXT_LCID = 320
 MAX_BH_EXT_LCID = 65855
 
 # TS 38.321 Table 6.2.1-1b (DL-SCH 1-octet eLCIDs: Index = 64 + Codepoint)
+DL_ELCID_CASE7_TA_OFFSET = 242        # 0xF2, Index 306 (Case-7 TA Offset)
 DL_ELCID_PROVIDED_GUARD_SYMBOLS = 254  # 0xFE, Index 318
 DL_ELCID_TIMING_DELTA = 255            # 0xFF, Index 319
 
@@ -46,6 +47,7 @@ UL_ELCID_DESIRED_GUARD_SYMBOLS = 254   # 0xFE, Index 318 (fixed 4B)
 UL_ELCID_PREEMPTIVE_BSR = 255          # 0xFF, Index 319 (var 1+K)
 
 DL_FIXED_CE_SIZES = {
+    DL_ELCID_CASE7_TA_OFFSET: 2,
     DL_ELCID_PROVIDED_GUARD_SYMBOLS: 4,
     DL_ELCID_TIMING_DELTA: 2,
 }
@@ -173,6 +175,21 @@ def decode_timing_delta_ce(payload: bytes) -> tuple[str, int]:
     return ("ok", t_delta)
 
 
+def encode_case7_ta_offset_ce(t_offset_2: int) -> bytes:
+    if not (0 <= t_offset_2 <= 1199):
+        raise ValueError(f"t_offset_2 out of range: {t_offset_2}")
+    return bytes(((t_offset_2 >> 3) & 0xFF, (t_offset_2 & 0x07) << 5))
+
+
+def decode_case7_ta_offset_ce(payload: bytes) -> tuple[str, int]:
+    if len(payload) != 2:
+        return ("invalid_ce_length", 0)
+    t_offset_2 = (payload[0] << 3) | ((payload[1] >> 5) & 0x07)
+    if t_offset_2 > 1199:
+        return ("case7_ta_offset_out_of_range", t_offset_2)
+    return ("ok", t_offset_2)
+
+
 def encode_guard_symbols_ce(serving_cell_id: int, scs: int, nmb_gs: list[int]) -> bytes:
     if not (0 <= serving_cell_id <= 31) or not (0 <= scs <= 3):
         raise ValueError(f"invalid cell_id={serving_cell_id} or scs={scs}")
@@ -295,6 +312,8 @@ def _decode_ce_by_kind(vec: dict[str, Any], payload: bytes) -> tuple[str, Any]:
     kind = vec["kind"]
     if kind == "timing_delta":
         return decode_timing_delta_ce(payload)
+    if kind == "case7_ta_offset":
+        return decode_case7_ta_offset_ce(payload)
     if kind in ("provided_guard_symbols", "desired_guard_symbols"):
         return decode_guard_symbols_ce(payload)
     if kind == "preemptive_bsr":
@@ -348,6 +367,10 @@ def validate_vectors_json(vectors_path: Path) -> tuple[dict[str, Any], list[str]
                 if dec_val != vec["t_delta"]:
                     errors.append(f"{name}: t_delta {dec_val} != {vec['t_delta']}")
                 enc_ce = encode_timing_delta_ce(vec["t_delta"])
+            elif kind == "case7_ta_offset":
+                if dec_val != vec["t_offset_2"]:
+                    errors.append(f"{name}: t_offset_2 {dec_val} != {vec['t_offset_2']}")
+                enc_ce = encode_case7_ta_offset_ce(vec["t_offset_2"])
             elif kind in ("provided_guard_symbols", "desired_guard_symbols"):
                 exp_gs = {
                     "serving_cell_id": vec["serving_cell_id"],

@@ -517,6 +517,85 @@ PROFILES: dict[str, list[PcapAssertion]] = {
             description="NGAP PathSwitchRequest / Acknowledge at Target Donor-CU 2 after XnAP handover (TS 38.413)",
         ),
     ],
+    "phase9-ota-sec": [
+        PcapAssertion(
+            req_id="REQ-IAB-SEC-001",
+            pcap_glob="cu_cp_ngap.pcap",
+            display_filter="ngap.IAB_Supported",
+            min_packets=1,
+            description="NGAP NGSetupResponse advertising IAB-Supported (TS 38.413)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-SEC-001",
+            pcap_glob="cu_cp_ngap.pcap",
+            display_filter="ngap.procedureCode == 15 && ngap.IABNodeIndication",
+            min_packets=1,
+            description="NGAP InitialUEMessage carrying IAB-Node-Indication (TS 38.413)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-SEC-001",
+            pcap_glob="cu_cp_e1ap.pcap",
+            display_filter="e1ap.procedureCode == 28",
+            min_packets=1,
+            description="E1AP IABPSKNotification (proc 28) provisioning F1-U IPsec PSK to CU-UP (TS 38.463)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-SEC-001",
+            pcap_glob="cu_cp_e1ap.pcap",
+            display_filter="e1ap.procedureCode == 24",
+            min_packets=1,
+            description="E1AP IAB UP TNL Address Update (proc 24, TS 38.463)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-SEC-001",
+            pcap_glob="cu_cp_esp.pcap",
+            display_filter="esp",
+            min_packets=2,
+            description="Live TS 33.501 IPsec ESP tunnel packets protecting F1-C (SCTP)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-SEC-001",
+            pcap_glob="cu_up_esp.pcap",
+            display_filter="esp",
+            min_packets=2,
+            description="Live TS 33.501 IPsec ESP tunnel packets protecting F1-U (GTP-U)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-OTA-001",
+            pcap_glob="du_mac.pcap",
+            display_filter="mac-nr.lcid == 34 && mac-nr.direction == 1",
+            min_packets=1,
+            description="Donor-DU NR MAC DL PCAP carrying Timing Delta (eLCID 255) / Guard Symbols (eLCID 254) MAC CEs (LCID 34)",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-RF-001",
+            pcap_glob="cu_cp_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 1",
+            min_packets=4,
+            description="F1Setup Request/Response from Donor-DU and Hop-1 IAB-DU over ESP-protected wireless BH",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-RF-001",
+            pcap_glob="cu_cp_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 32",
+            min_packets=2,
+            description="F1AP BAPMappingConfiguration (proc 32) over ESP-protected wireless BH",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-RF-001",
+            pcap_glob="du_hop1_f1ap.pcap",
+            display_filter="f1ap.procedureCode == 1 && f1ap.BAPAddress",
+            min_packets=1,
+            description="Hop-1 IAB-DU F1SetupRequest carrying dynamic BAP address over ESP-protected wireless BH",
+        ),
+        PcapAssertion(
+            req_id="REQ-IAB-RF-001",
+            pcap_glob="du_hop1_f1u.pcap",
+            display_filter="gtp",
+            min_packets=1,
+            description="Hop-1 IAB-DU F1-U GTP-U user-plane PDUs for Access-UE-1 over ESP-protected wireless BH",
+        ),
+    ],
 }
 
 
@@ -547,6 +626,7 @@ LAB_OPEN5GS_PROFILES = (
     "phase6-2hop",
     "phase7-tdd",
     "phase7-miab-interdonor",
+    "phase9-ota-sec",
 )
 
 
@@ -717,6 +797,26 @@ def self_test() -> int:
     for prof in ("phase7-tdd", "phase7-miab-interdonor"):
         lab_rules = get_profile_assertions(prof, allow_lab_open5gs=True)
         assert len(lab_rules) == len(PROFILES[prof])
+    assert "e1ap.procedureCode == 28" in [r.display_filter for r in PROFILES["phase9-ota-sec"]]
+    assert any(
+        r.pcap_glob == "cu_cp_esp.pcap" and r.display_filter == "esp" and r.min_packets >= 2
+        for r in PROFILES["phase9-ota-sec"]
+    )
+    assert any(
+        r.pcap_glob == "cu_up_esp.pcap" and r.display_filter == "esp" and r.min_packets >= 2
+        for r in PROFILES["phase9-ota-sec"]
+    )
+    assert "mac-nr.lcid == 34 && mac-nr.direction == 1" in [r.display_filter for r in PROFILES["phase9-ota-sec"]]
+    assert any(
+        r.pcap_glob == "cu_cp_f1ap.pcap" and r.display_filter == "f1ap.procedureCode == 1" and r.min_packets == 4
+        for r in PROFILES["phase9-ota-sec"]
+    )
+    assert any(
+        r.pcap_glob == "du_hop1_f1u.pcap" and r.display_filter == "gtp" and r.min_packets >= 1
+        for r in PROFILES["phase9-ota-sec"]
+    )
+    phase9_lab_rules = get_profile_assertions("phase9-ota-sec", allow_lab_open5gs=True)
+    assert any(r.display_filter == "ngap.procedureCode == 21" for r in phase9_lab_rules)
     print(f"verify_iab_pcap.py self-test OK ({len(PROFILES)} profiles registered).")
     return 0
 
