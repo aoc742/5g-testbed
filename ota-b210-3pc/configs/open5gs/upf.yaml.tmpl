@@ -1,0 +1,28 @@
+logger:
+  file:
+    path: __LOG_DIR__/open5gs/upf.log
+  level: info
+
+global:
+  max:
+    ue: 1024
+
+upf:
+  pfcp:
+    server:
+      - address: 127.0.0.7
+    client:
+      smf:
+        - address: 127.0.0.4
+  gtpu:
+    server:
+      - address: __DONOR_AMF_IP__
+  session:
+    - subnet: __UPF_UE_GATEWAY_IP__/16
+      gateway: __UPF_UE_GATEWAY_IP__
+      dev: ogstun
+      dnn: __UE_APN__
+  metrics:
+    server:
+      - address: 127.0.0.7
+        port: 9090

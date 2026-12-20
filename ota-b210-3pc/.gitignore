@@ -1,0 +1,16 @@
+# Local environment overrides (contains host-specific USRP B210 serials and RF gains)
+.env
+
+# Native Ubuntu 24.04 build trees (completely separate from WSL2/Docker volumes)
+build/
+
+# Rendered runtime configs (generated from .env + configs/*.tmpl)
+runtime/
+
+# Runtime logs and PCAP captures
+logs/
+pcaps/
+
+# Python cache
+__pycache__/
+*.pyc

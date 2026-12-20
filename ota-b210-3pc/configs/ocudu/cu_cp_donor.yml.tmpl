@@ -1,0 +1,65 @@
+# OCUDU Donor CU-CP (ocucp) — Bare-Metal Ubuntu 24.04 PC1 (3-PC USRP B210 OTA Testbed)
+# Rendered automatically by scripts/render-configs.py from ota-b210-3pc/.env.
+
+gnb_id: 411
+gnb_id_bit_length: 22
+
+buffer_pool:
+  nof_segments: 131072
+
+cu_cp:
+  max_nof_ues: 128
+  request_pdu_session_timeout: 40
+  inactivity_timer: 7200
+
+  iab:
+    enabled: true
+    mobile_iab_enabled: false
+    iab_allow_unauth_open5gs: __IAB_ALLOW_UNAUTH_OPEN5GS__
+    default_bap_address: 1
+    f1_ip_pool_prefix: "__DONOR_BAP_POOL_PREFIX__"
+    tdd_hsna_enabled: __TDD_HSNA_ENABLED__
+    ai_rnti: 65520
+    dci_2_5_payload_size_bits: 16
+    hsna_period_slots: 20
+    hsna_hard_slots: [10, 11, 12, 17, 18]
+    hsna_soft_slots: [13, 14, 15, 19]
+    hsna_na_slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    ipsec_enabled: __IPSEC_ENABLED__
+    ipsec_backend: "xfrm"
+    ipsec_psk_hex: "__IPSEC_PSK_HEX__"
+    ipsec_f1c_bind_addr: "__DONOR_CU_CP_IP__"
+    ipsec_cu_up_addr: "__DONOR_CU_UP_F1U_IP__"
+    ipsec_spi_base: __IPSEC_SPI_BASE_HEX__
+
+  # N2 interface toward local Open5GS AMF (SCTP port 38412)
+  amf:
+    addr: __DONOR_AMF_IP__
+    port: 38412
+    bind_addr: __DONOR_CU_CP_IP__
+    supported_tracking_areas:
+      - tac: __TAC__
+        plmn_list:
+          - plmn: "__PLMN__"
+            tai_slice_support_list:
+              - sst: __SST__
+
+  # E1 interface toward local OCUDU CU-UP (SCTP port 38462)
+  e1ap:
+    bind_addr: __DONOR_CU_CP_IP__
+
+  # F1-C interface toward local Donor DU & remote PC2 IAB-DU (SCTP port 38472)
+  f1ap:
+    bind_addr: __DONOR_CU_CP_IP__
+
+log:
+  filename: __LOG_DIR__/ocudu/cu_cp.log
+  all_level: info
+
+pcap:
+  ngap_enable: true
+  ngap_filename: __PCAP_DIR__/cu_cp_ngap.pcap
+  e1ap_enable: true
+  e1ap_filename: __PCAP_DIR__/cu_cp_e1ap.pcap
+  f1ap_enable: true
+  f1ap_filename: __PCAP_DIR__/cu_cp_f1ap.pcap

@@ -1,0 +1,88 @@
+# OCUDU Donor DU (odu) — Bare-Metal Ubuntu 24.04 PC1 (USRP B210, External 10 MHz + 1 PPS)
+# Rendered automatically by scripts/render-configs.py from ota-b210-3pc/.env.
+
+gnb_id: 411
+gnb_id_bit_length: 22
+gnb_du_id: 0
+
+buffer_pool:
+  nof_segments: 131072
+
+du:
+  rlc:
+    pdu_recycler_size: 32768
+
+f1ap:
+  cu_cp_addr: __DONOR_CU_CP_IP__
+  bind_addr: __DONOR_DU_F1C_IP__
+
+f1u:
+  socket:
+    - bind_addr: __DONOR_DU_F1U_IP__
+
+iab:
+  du_role: donor_du
+  bap_address: 1
+  bap_tun_ifname: __DONOR_BAP_TUN_IFACE__
+  bap_tun_ip_cidr: "__DONOR_BAP_TUN_IP__/24"
+  iab_tnl_ipv4_pool_prefix: "__DONOR_BAP_POOL_PREFIX__"
+  clock_sync_source: "__CLOCK_SOURCE__"
+  timing_alignment_mode: "case1"
+  dci_2_5_enabled: __TDD_HSNA_ENABLED__
+  ai_rnti: 65520
+  dci_2_5_payload_size_bits: 16
+  dci_2_5_period_slots: 20
+  dci_2_5_active_ai_index: 1
+  pre_bsr_enabled: true
+  guard_symbols_enabled: __TDD_HSNA_ENABLED__
+  ipc_rt_priority: __IPC_RT_PRIORITY__
+  ipc_cpu_affinity: __DONOR_IPC_CPU_CORE__
+
+ru_sdr:
+  device_driver: uhd
+  device_args: __DONOR_USRP_ARGS__
+  clock: __CLOCK_SOURCE__
+  sync: __TIME_SOURCE__
+  srate: 23.04
+  tx_gain: __DONOR_TX_GAIN__
+  rx_gain: __DONOR_RX_GAIN__
+  time_alignment_calibration: auto
+
+cell_cfg:
+  dl_arfcn: __DONOR_DL_ARFCN__
+  band: 78
+  channel_bandwidth_MHz: 20
+  common_scs: 30
+  plmn: "__PLMN__"
+  tac: __TAC__
+  pci: 1
+  pdcch:
+    common:
+      ss0_index: 0
+      coreset0_index: 6
+  prach:
+    prach_config_index: 159
+  pdsch:
+    mcs_table: qam64
+  pusch:
+    mcs_table: qam64
+  slicing:
+    - sst: __SST__
+  iab:
+    iab_support: true
+    mobile_iab_support: false
+    iab_barred: false
+    mobile_iab_barred: false
+    mobile_iab_cell: false
+
+log:
+  filename: __LOG_DIR__/ocudu/du_donor.log
+  all_level: info
+
+pcap:
+  f1ap_enable: true
+  f1ap_filename: __PCAP_DIR__/du_donor_f1ap.pcap
+  f1u_enable: true
+  f1u_filename: __PCAP_DIR__/du_donor_f1u.pcap
+  mac_enable: true
+  mac_filename: __PCAP_DIR__/du_donor_mac.pcap

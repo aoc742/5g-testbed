@@ -1,0 +1,44 @@
+# OCUDU Donor CU-UP (ocuup) — Bare-Metal Ubuntu 24.04 PC1 (3-PC USRP B210 OTA Testbed)
+# Rendered automatically by scripts/render-configs.py from ota-b210-3pc/.env.
+
+gnb_id: 411
+gnb_id_bit_length: 22
+
+buffer_pool:
+  nof_segments: 131072
+
+cu_up:
+  max_nof_ues: 128
+  plmn_list:
+    - "__PLMN__"
+  ipsec_enabled: __IPSEC_ENABLED__
+  ipsec_spi_base: __IPSEC_SPI_BASE_HEX__
+  ipsec_f1u_bind_addr: "__DONOR_CU_UP_F1U_IP__"
+
+  # E1 interface toward local OCUDU CU-CP
+  e1ap:
+    gateways:
+      - addrs: __DONOR_CU_CP_IP__
+        bind_addrs: __DONOR_CU_UP_E1_IP__
+
+  # N3 / NG-U interface toward local Open5GS UPF
+  ngu:
+    socket:
+      - bind_addr: __DONOR_CU_UP_E1_IP__
+
+  # F1-U user-plane interface toward local Donor DU & remote PC2 IAB-DU
+  f1u:
+    socket:
+      - bind_addr: __DONOR_CU_UP_F1U_IP__
+
+log:
+  filename: __LOG_DIR__/ocudu/cu_up.log
+  all_level: info
+
+pcap:
+  e1ap_enable: true
+  e1ap_filename: __PCAP_DIR__/cu_up_e1ap.pcap
+  f1u_enable: true
+  f1u_filename: __PCAP_DIR__/cu_up_f1u.pcap
+  n3_enable: true
+  n3_filename: __PCAP_DIR__/cu_up_n3.pcap
