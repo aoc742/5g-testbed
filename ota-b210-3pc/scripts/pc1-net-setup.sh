@@ -60,4 +60,5 @@ iptables -C FORWARD -i "${DONOR_BAP_TUN_IFACE}" -j ACCEPT 2>/dev/null || iptable
 iptables -C FORWARD -o "${DONOR_BAP_TUN_IFACE}" -j ACCEPT 2>/dev/null || iptables -A FORWARD -o "${DONOR_BAP_TUN_IFACE}" -j ACCEPT
 
 echo "[pc1-net] PC1 host network ready:"
-ip -4 -br addr show "${DUMMY_IFACE}" ogstun
+ip -4 -br addr show dev "${DUMMY_IFACE}"
+ip -4 -br addr show dev ogstun
