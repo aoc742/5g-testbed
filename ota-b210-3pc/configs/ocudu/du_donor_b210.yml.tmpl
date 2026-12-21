@@ -46,7 +46,11 @@ ru_sdr:
   srate: 23.04
   tx_gain: __DONOR_TX_GAIN__
   rx_gain: __DONOR_RX_GAIN__
-  time_alignment_calibration: auto
+  time_alignment_calibration: __DONOR_TIME_ALIGNMENT_CAL__
+
+expert_phy:
+  pusch_channel_estimator_td_strategy: average
+  pusch_channel_estimator_cfo_compensation: true
 
 cell_cfg:
   dl_arfcn: __DONOR_DL_ARFCN__
