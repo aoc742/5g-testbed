@@ -201,6 +201,7 @@ def main() -> int:
         "__IAB_MT_TX_GAIN__": env["IAB_MT_TX_GAIN"].strip(),
         "__ACCESS_UE_RX_GAIN__": env["ACCESS_UE_RX_GAIN"].strip(),
         "__ACCESS_UE_TX_GAIN__": env["ACCESS_UE_TX_GAIN"].strip(),
+        "__UE_CONT_FO_COMP__": env.get("UE_CONT_FO_COMP", "1").strip() or "1",
         "__IAB_ALLOW_UNAUTH_OPEN5GS__": "true" if allow_unauth else "false",
         "__TDD_HSNA_ENABLED__": "true" if tdd_hsna else "false",
         "__IPSEC_ENABLED__": "true" if ipsec_enabled else "false",
