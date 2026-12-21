@@ -65,12 +65,20 @@ def parse_bool(val: str, name: str) -> bool:
     raise ValueError(f"Invalid boolean for {name}: {val!r}")
 
 
-def build_uhd_args(serial: str) -> str:
+def build_uhd_args(serial: str, *, recv_frames: int = 64, send_frames: int = 64) -> str:
     parts = ["type=b200"]
     if serial.strip():
         parts.append(f"serial={serial.strip()}")
-    parts.extend(["num_recv_frames=64", "num_send_frames=64"])
+    parts.extend([f"num_recv_frames={recv_frames}", f"num_send_frames={send_frames}"])
     return ",".join(parts)
+
+
+def build_ssb_cfg(dl_arfcn: str) -> str:
+    # For our standard Band n78 20 MHz cell (ARFCN 632628 = 3489.42 MHz), SSB sits at
+    # GSCN 7836 (ssb_start_subcarrier = 48). Locking directly avoids 8-GSCN scan USB RX overflows.
+    if dl_arfcn.strip() == "632628":
+        return "ssb             = 48;\nue-scan-carrier = 0;"
+    return "ue-scan-carrier = 1;"
 
 
 def main() -> int:
@@ -185,12 +193,14 @@ def main() -> int:
         "__OAI_TIME_SOURCE_ENUM__": OAI_CLOCK_ENUM[time_src],
         "__DONOR_DL_ARFCN__": donor_arfcn,
         "__DONOR_FREQ_HZ__": donor_freq,
+        "__DONOR_SSB_CFG__": build_ssb_cfg(donor_arfcn),
         "__ACCESS_DL_ARFCN__": access_arfcn,
         "__ACCESS_FREQ_HZ__": access_freq,
+        "__ACCESS_SSB_CFG__": build_ssb_cfg(access_arfcn),
         "__DONOR_USRP_ARGS__": build_uhd_args(env.get("DONOR_USRP_SERIAL", "")),
-        "__IAB_MT_USRP_ARGS__": build_uhd_args(mt_serial),
+        "__IAB_MT_USRP_ARGS__": build_uhd_args(mt_serial, recv_frames=512, send_frames=256),
         "__IAB_DU_USRP_ARGS__": build_uhd_args(du_serial),
-        "__ACCESS_UE_USRP_ARGS__": build_uhd_args(env.get("ACCESS_UE_USRP_SERIAL", "")),
+        "__ACCESS_UE_USRP_ARGS__": build_uhd_args(env.get("ACCESS_UE_USRP_SERIAL", ""), recv_frames=512, send_frames=256),
         "__DONOR_TX_GAIN__": env["DONOR_TX_GAIN"].strip(),
         "__DONOR_RX_GAIN__": env["DONOR_RX_GAIN"].strip(),
         "__DONOR_TIME_ALIGNMENT_CAL__": env.get("DONOR_TIME_ALIGNMENT_CAL", "auto").strip() or "auto",
