@@ -39,7 +39,13 @@ else
 fi
 
 # 1. Verify POSIX SHM ring exists AND is mmapped by BOTH IAB-MT and IAB-DU
-SHM_FILE="$(ls -1 /dev/shm/iab_bap_* 2>/dev/null | head -n 1 || true)"
+SHM_FILE=""
+if [[ -n "${MT_PID}" ]]; then
+    SHM_FILE="$(ls -1t "/dev/shm/iab_bap_${MT_PID}_"* 2>/dev/null | head -n 1 || true)"
+fi
+if [[ -z "${SHM_FILE}" ]]; then
+    SHM_FILE="$(ls -1t /dev/shm/iab_bap_* 2>/dev/null | head -n 1 || true)"
+fi
 if [[ -n "${SHM_FILE}" ]]; then
     SHM_SIZE="$(stat -c '%s' "${SHM_FILE}" 2>/dev/null || echo 0)"
     pass "POSIX SHM ring file exists: ${SHM_FILE} (${SHM_SIZE} bytes)"

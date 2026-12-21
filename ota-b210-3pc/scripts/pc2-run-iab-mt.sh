@@ -30,6 +30,7 @@ fi
 mkdir -p "${IPC_DIR}"
 chmod 0777 "${IPC_DIR}"
 rm -f "${IAB_IPC_UDS_PATH}"
+rm -f /dev/shm/iab_bap_*
 
 sysctl -w \
     net.ipv4.conf.all.rp_filter=0 \
