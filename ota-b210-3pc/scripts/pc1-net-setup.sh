@@ -55,6 +55,7 @@ sysctl -w \
 
 # Ensure UE subnet (10.45.0.0/16) routes to ogstun via 'main' even if MicroK8s/Calico
 # has a custom policy routing table (e.g. table 1045) intercepting 10.45.0.0/16.
+ip route replace "${UE_SUBNET}" dev ogstun src "${UPF_UE_GATEWAY_IP}"
 if ! ip rule show | grep -qE "^100:.*to ${UE_SUBNET//./\\.} lookup main"; then
     ip rule add pref 100 to "${UE_SUBNET}" lookup main
 fi
