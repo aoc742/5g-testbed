@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5G SA IAB Hardware Verification — 3-PC / 4-USRP B210 Proof Slide</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #0b1120;
+      --card: #111a2e;
+      --border: #233252;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --code-foreground: #7dd3fc;
+      --primary: #38bdf8;
+      --primary-foreground: #082f49;
+      --secondary: #1e293b;
+      --success: #22c55e;
+      --chart-1: #38bdf8;
+      --chart-2: #a78bfa;
+      --chart-3: #f59e0b;
+    }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-4 sm:p-6">
+  <div class="max-w-6xl mx-auto space-y-5">
+
+    <!-- Top Control Bar (hide before taking screenshot with Presentation Mode toggle) -->
+    <div id="toolbar" class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)] text-xs">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--card)] border border-[var(--border)] font-medium">
+          <span class="w-2 h-2 rounded-full bg-[var(--success)]"></span>
+          Customer Slide Proof Pack
+        </span>
+        <span class="text-[var(--muted-foreground)]">Tip: Click <strong>Slide Screenshot Mode</strong> to hide tabs and frame a clean 16:9 capture.</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-tab-slide" onclick="setTab('slide')" class="px-3 py-1.5 rounded-md font-medium border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">
+          1. Executive Slide
+        </button>
+        <button id="btn-tab-metrics" onclick="setTab('metrics')" class="px-3 py-1.5 rounded-md font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">
+          2. Latency &amp; RF Metrics
+        </button>
+        <button id="btn-tab-evidence" onclick="setTab('evidence')" class="px-3 py-1.5 rounded-md font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">
+          3. Raw Terminal Proof
+        </button>
+        <button id="btn-clean" onclick="toggleCleanMode()" class="px-3 py-1.5 rounded-md font-medium border border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)] cursor-pointer">
+          Slide Screenshot Mode
+        </button>
+      </div>
+    </div>
+
+    <!-- Floating exit button for clean screenshot mode -->
+    <button id="exit-clean" onclick="toggleCleanMode()" class="hidden fixed top-3 right-3 z-50 px-3 py-1.5 text-xs rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] opacity-60 hover:opacity-100 cursor-pointer">
+      Exit Screenshot Mode
+    </button>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 1: EXECUTIVE 16:9 CUSTOMER SLIDE CARD                          -->
+    <!-- =================================================================== -->
+    <section id="view-slide" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 sm:p-7 space-y-5 shadow-sm">
+      <!-- Slide Header -->
+      <div class="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[var(--border)]">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2 text-xs font-semibold tracking-wider uppercase text-[var(--muted-foreground)]">
+            <span>3GPP Rel-16/17/18 5G Standalone IAB</span>
+            <span>&bull;</span>
+            <span>Bare-Metal Hardware-in-the-Loop Verification</span>
+          </div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight">
+            1-Hop 5G NR IAB End-to-End Relay Verified on 3 Physical PCs &amp; 4 USRP B210 SDRs
+          </h1>
+          <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">
+            Band n78 TDD (3489.42 MHz, 20 MHz, 30 kHz SCS) &bull; External 10 MHz + 1 PPS Sync &bull; Ubuntu 24.04 Native &bull; Dec 21, 2026
+          </p>
+        </div>
+        <div class="flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[var(--success)] bg-[var(--background)]">
+          <span class="w-2.5 h-2.5 rounded-full bg-[var(--success)]"></span>
+          <div class="text-right">
+            <div class="text-xs font-bold text-[var(--success)] tracking-wide">ALL 3 STAGES PASSED</div>
+            <div class="text-xs text-[var(--muted-foreground)]">0% E2E Packet Loss</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI Strip (4 Measured Hardware Metrics) -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3.5">
+          <div class="text-xs text-[var(--muted-foreground)] font-medium">E2E ICMP Ping (Access &rarr; 5GC)</div>
+          <div class="mt-1 flex items-baseline gap-2">
+            <span class="text-2xl font-bold tabular-nums text-[var(--success)]">10/10</span>
+            <span class="text-xs font-semibold text-[var(--success)]">0% Loss</span>
+          </div>
+          <div class="mt-1 text-xs text-[var(--muted-foreground)] tabular-nums">RTT 39.6 ms min / 48.0 ms avg</div>
+        </div>
+
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3.5">
+          <div class="text-xs text-[var(--muted-foreground)] font-medium">E2E TCP Throughput (DL / UL)</div>
+          <div class="mt-1 flex items-baseline gap-2">
+            <span class="text-2xl font-bold tabular-nums">7.65</span>
+            <span class="text-xs font-semibold text-[var(--muted-foreground)]">Mbps DL &bull; 4.19 UL</span>
+          </div>
+          <div class="mt-1 text-xs text-[var(--muted-foreground)] tabular-nums">10.2 Mbps DL tx &bull; <strong class="text-[var(--success)]">0 Retransmits</strong></div>
+        </div>
+
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3.5">
+          <div class="text-xs text-[var(--muted-foreground)] font-medium">E2E UDP Reliability (5 Mbps)</div>
+          <div class="mt-1 flex items-baseline gap-2">
+            <span class="text-2xl font-bold tabular-nums text-[var(--success)]">2,318</span>
+            <span class="text-xs font-semibold text-[var(--success)]">0% Loss</span>
+          </div>
+          <div class="mt-1 text-xs text-[var(--muted-foreground)] tabular-nums">0 / 2,318 dropped &bull; 3.22 ms jitter</div>
+        </div>
+
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3.5">
+          <div class="text-xs text-[var(--muted-foreground)] font-medium">Closed-Loop OTA Timing Sync</div>
+          <div class="mt-1 flex items-baseline gap-2">
+            <span class="text-2xl font-bold tabular-nums text-[var(--chart-1)]">-0.13</span>
+            <span class="text-xs font-semibold text-[var(--muted-foreground)]">&mu;s (-3 samp)</span>
+          </div>
+          <div class="mt-1 text-xs text-[var(--muted-foreground)]">23&times; tighter than &plusmn;3.0 &mu;s TS 38.174</div>
+        </div>
+      </div>
+
+      <!-- Live Hardware Topology Diagram (Responsive SVG) -->
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Verified 3-Computer / 4-Radio Hardware Architecture &amp; Data Path</span>
+          <span class="text-xs text-[var(--muted-foreground)]">Zero Ethernet/LAN used for 5G F1/BAP/User Plane</span>
+        </div>
+        <div class="w-full overflow-x-auto">
+          <svg viewBox="0 0 980 235" class="w-full min-w-[760px] h-auto" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arr-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-1)" />
+              </marker>
+              <marker id="arr-success" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--success)" />
+              </marker>
+              <marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted-foreground)" />
+              </marker>
+            </defs>
+
+            <!-- Common External 10 MHz + 1 PPS Banner -->
+            <rect x="200" y="6" width="580" height="28" rx="6" fill="var(--card)" stroke="var(--chart-3)" stroke-width="1.2" stroke-dasharray="4 3" />
+            <text x="490" y="24" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="600">
+              Common External 10 MHz Reference Clock + 1 PPS Distribution (Locked on All 4 USRP B210s)
+            </text>
+            <!-- Clock Drop Lines -->
+            <line x1="255" y1="34" x2="255" y2="54" stroke="var(--chart-3)" stroke-width="1.2" stroke-dasharray="3 2" />
+            <line x1="425" y1="34" x2="425" y2="54" stroke="var(--chart-3)" stroke-width="1.2" stroke-dasharray="3 2" />
+            <line x1="655" y1="34" x2="655" y2="54" stroke="var(--chart-3)" stroke-width="1.2" stroke-dasharray="3 2" />
+            <line x1="815" y1="34" x2="815" y2="54" stroke="var(--chart-3)" stroke-width="1.2" stroke-dasharray="3 2" />
+
+            <!-- PC1 BOX -->
+            <rect x="10" y="54" width="285" height="168" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+            <text x="24" y="75" fill="var(--foreground)" font-size="12" font-weight="700">PC1 — Donor + 5GC (Ubuntu 24.04)</text>
+            <text x="24" y="90" fill="var(--muted-foreground)" font-size="12">lunchbox01677</text>
+            <!-- PC1 Sub-blocks -->
+            <rect x="22" y="100" width="118" height="48" rx="6" fill="var(--background)" stroke="var(--border)" />
+            <text x="81" y="120" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="600">Open5GS 5GC</text>
+            <text x="81" y="137" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">ogstun 10.45.0.1</text>
+
+            <rect x="150" y="100" width="133" height="48" rx="6" fill="var(--background)" stroke="var(--border)" />
+            <text x="216" y="120" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="600">OCUDU CU-CP/UP</text>
+            <text x="216" y="137" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">10.53.1.10 / .2.11</text>
+
+            <rect x="22" y="158" width="175" height="52" rx="6" fill="var(--background)" stroke="var(--chart-1)" stroke-width="1.2" />
+            <text x="109" y="178" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="600">OCUDU Donor-DU</text>
+            <text x="109" y="196" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">PCI=1 &bull; ocudubap0 .3.1</text>
+
+            <rect x="206" y="158" width="77" height="52" rx="6" fill="var(--background)" stroke="var(--success)" stroke-width="1.4" />
+            <text x="244" y="179" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="700">B210 #1</text>
+            <text x="244" y="197" text-anchor="middle" fill="var(--success)" font-size="12">LOCKED</text>
+
+            <!-- Backhaul RF Link (PC1 <-> PC2) -->
+            <line x1="298" y1="184" x2="365" y2="184" stroke="var(--chart-1)" stroke-width="2.5" marker-start="url(#arr-primary)" marker-end="url(#arr-primary)" />
+            <text x="331" y="164" text-anchor="middle" fill="var(--chart-1)" font-size="12" font-weight="700">BH RF</text>
+            <text x="331" y="205" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">PCI=1</text>
+            <text x="331" y="220" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">9.6 ms</text>
+
+            <!-- PC2 BOX -->
+            <rect x="370" y="54" width="335" height="168" rx="10" fill="var(--card)" stroke="var(--chart-1)" stroke-width="1.6" />
+            <text x="384" y="75" fill="var(--foreground)" font-size="12" font-weight="700">PC2 — Colocated IAB-Node (Ubuntu 24.04)</text>
+            <text x="384" y="90" fill="var(--muted-foreground)" font-size="12">Dell Pro Slim Plus &bull; Dual USRP B210</text>
+
+            <!-- B210 #2 -->
+            <rect x="382" y="158" width="74" height="52" rx="6" fill="var(--background)" stroke="var(--success)" stroke-width="1.4" />
+            <text x="419" y="179" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="700">B210 #2</text>
+            <text x="419" y="197" text-anchor="middle" fill="var(--success)" font-size="12">MT RF</text>
+
+            <!-- Duranta IAB-MT -->
+            <rect x="382" y="100" width="128" height="48" rx="6" fill="var(--background)" stroke="var(--border)" />
+            <text x="446" y="120" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="600">Duranta IAB-MT</text>
+            <text x="446" y="137" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">oaibap0 10.53.3.10</text>
+
+            <!-- IPC SHM Badge in middle -->
+            <rect x="464" y="158" width="146" height="52" rx="6" fill="var(--background)" stroke="var(--chart-2)" stroke-width="1.4" />
+            <text x="537" y="177" text-anchor="middle" fill="var(--chart-2)" font-size="12" font-weight="700">IPC SHM + UDS</text>
+            <text x="537" y="195" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">4.3 MB lock-free ring</text>
+
+            <!-- Arrow MT <-> DU -->
+            <line x1="513" y1="124" x2="555" y2="124" stroke="var(--chart-2)" stroke-width="2" marker-start="url(#arr-success)" marker-end="url(#arr-success)" />
+
+            <!-- OCUDU IAB-DU -->
+            <rect x="558" y="100" width="135" height="48" rx="6" fill="var(--background)" stroke="var(--border)" />
+            <text x="625" y="120" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="600">OCUDU IAB-DU</text>
+            <text x="625" y="137" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">PCI=2 &bull; F1 over BH</text>
+
+            <!-- B210 #3 -->
+            <rect x="618" y="158" width="75" height="52" rx="6" fill="var(--background)" stroke="var(--success)" stroke-width="1.4" />
+            <text x="655" y="179" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="700">B210 #3</text>
+            <text x="655" y="197" text-anchor="middle" fill="var(--success)" font-size="12">DU RF</text>
+
+            <!-- Access RF Link (PC2 <-> PC3) -->
+            <line x1="710" y1="184" x2="775" y2="184" stroke="var(--success)" stroke-width="2.5" marker-start="url(#arr-success)" marker-end="url(#arr-success)" />
+            <text x="742" y="164" text-anchor="middle" fill="var(--success)" font-size="12" font-weight="700">Access</text>
+            <text x="742" y="205" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">PCI=2</text>
+            <text x="742" y="220" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">33 dB</text>
+
+            <!-- PC3 BOX -->
+            <rect x="780" y="54" width="190" height="168" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+            <text x="794" y="75" fill="var(--foreground)" font-size="12" font-weight="700">PC3 — Access UE</text>
+            <text x="794" y="90" fill="var(--muted-foreground)" font-size="12">lunchbox01679</text>
+
+            <rect x="792" y="100" width="166" height="48" rx="6" fill="var(--background)" stroke="var(--border)" />
+            <text x="875" y="120" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="600">Duranta Access-UE</text>
+            <text x="875" y="137" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">oaitun_ue1 10.45.0.3</text>
+
+            <rect x="792" y="158" width="166" height="52" rx="6" fill="var(--background)" stroke="var(--success)" stroke-width="1.4" />
+            <text x="875" y="179" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="700">B210 #4 (LOCKED)</text>
+            <text x="875" y="197" text-anchor="middle" fill="var(--success)" font-size="12">CQI 15 &bull; UL HARQ 55/0</text>
+          </svg>
+        </div>
+      </div>
+
+      <!-- 3-Stage Proof Summary Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-4 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-[var(--chart-1)]">Stage 1 &bull; Backhaul RF</span>
+            <span class="px-2 py-0.5 text-xs font-bold rounded bg-[var(--card)] border border-[var(--success)] text-[var(--success)]">PASS</span>
+          </div>
+          <div class="text-sm font-semibold">IAB-MT &harr; Donor-DU &amp; CU</div>
+          <ul class="text-xs text-[var(--muted-foreground)] space-y-1 list-disc pl-4">
+            <li>Synced to Donor <strong class="text-[var(--foreground)]">PCI=1</strong>, decoded live <strong class="text-[var(--foreground)]">DCI 2_5</strong> (<code class="text-[var(--code-foreground)]">0xfff0</code>)</li>
+            <li>BAP TUN <code class="text-[var(--code-foreground)]">oaibap0 = 10.53.3.10</code> (no <code class="text-[var(--code-foreground)]">oaitun_ue1</code> leak)</li>
+            <li>Wireless BAP ping 5/5 to Donor-DU (12.0 ms), CU-CP (12.0 ms), CU-UP (<strong class="text-[var(--foreground)]">9.6 ms min</strong>)</li>
+          </ul>
+        </div>
+
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-4 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-[var(--chart-2)]">Stage 2 &bull; Colocated IPC</span>
+            <span class="px-2 py-0.5 text-xs font-bold rounded bg-[var(--card)] border border-[var(--success)] text-[var(--success)]">PASS</span>
+          </div>
+          <div class="text-sm font-semibold">IAB-MT &harr; IAB-DU SHM &amp; F1Setup</div>
+          <ul class="text-xs text-[var(--muted-foreground)] space-y-1 list-disc pl-4">
+            <li>Shared <strong class="text-[var(--foreground)]">4.3 MB POSIX SHM</strong> ring + UDS <code class="text-[var(--code-foreground)]">MT_READY/DU_READY</code></li>
+            <li>Dynamic F1-C SCTP <strong class="text-[var(--foreground)]">ESTAB</strong> (<code class="text-[var(--code-foreground)]">10.53.3.10 &rarr; 10.53.1.10:38472</code>)</li>
+            <li><code class="text-[var(--code-foreground)]">F1SetupResponse</code> accepted &bull; Hop-1 cell <strong class="text-[var(--foreground)]">PCI=2</strong> active &bull; OTA sync <strong class="text-[var(--foreground)]">-0.13 &mu;s</strong></li>
+          </ul>
+        </div>
+
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-4 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-[var(--success)]">Stage 3 &bull; Full E2E Relay</span>
+            <span class="px-2 py-0.5 text-xs font-bold rounded bg-[var(--card)] border border-[var(--success)] text-[var(--success)]">PASS</span>
+          </div>
+          <div class="text-sm font-semibold">Access-UE &rarr; IAB-Node &rarr; 5G Core</div>
+          <ul class="text-xs text-[var(--muted-foreground)] space-y-1 list-disc pl-4">
+            <li>Verified strict attachment to <strong class="text-[var(--foreground)]">PCI=2</strong> (NOT Donor PCI=1)</li>
+            <li>PDU session <code class="text-[var(--code-foreground)]">oaitun_ue1 = 10.45.0.3</code> via PC1 Open5GS UPF</li>
+            <li><strong class="text-[var(--foreground)]">10/10 ping (0% loss)</strong>, <strong class="text-[var(--foreground)]">7.65 Mbps DL / 4.19 Mbps UL TCP (0 retr)</strong>, <strong class="text-[var(--foreground)]">2,318/2,318 UDP (0% loss)</strong></li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)]">
+        <span>Stack: OCUDU (<code class="text-[var(--code-foreground)]">feat/iab-rel18</code>) + Duranta OAI (<code class="text-[var(--code-foreground)]">feat/iab-mt-rel18</code>) + Open5GS 5GC</span>
+        <span>Hardware: 3&times; Ubuntu 24.04 Native PCs + 4&times; Ettus USRP B210 (10 MHz / 1 PPS)</span>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 2: MEASURED LATENCY & RF TELEMETRY CHARTS                      -->
+    <!-- =================================================================== -->
+    <section id="view-metrics" class="hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Chart 1: Stage 3 E2E Ping RTT Per Packet -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-bold">Stage 3 End-to-End ICMP Ping RTT (PC3 &rarr; PC2 &rarr; PC1)</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">10 packets transmitted, 10 received (0% loss) &bull; min 39.6 ms / avg 48.0 ms / max 58.8 ms</p>
+            </div>
+            <span class="px-2 py-0.5 rounded text-xs font-bold border border-[var(--success)] text-[var(--success)]">0% LOSS</span>
+          </div>
+          <div class="w-full overflow-x-auto">
+            <svg viewBox="0 0 460 210" class="w-full min-w-[360px] h-auto" xmlns="http://www.w3.org/2000/svg">
+              <!-- Gridlines (0, 20, 40, 60 ms) -->
+              <line x1="45" y1="170" x2="440" y2="170" stroke="var(--border)" />
+              <line x1="45" y1="120" x2="440" y2="120" stroke="var(--border)" stroke-dasharray="3 3" />
+              <line x1="45" y1="70" x2="440" y2="70" stroke="var(--border)" stroke-dasharray="3 3" />
+              <line x1="45" y1="20" x2="440" y2="20" stroke="var(--border)" stroke-dasharray="3 3" />
+              <text x="38" y="174" text-anchor="end" fill="var(--muted-foreground)" font-size="12">0</text>
+              <text x="38" y="124" text-anchor="end" fill="var(--muted-foreground)" font-size="12">20</text>
+              <text x="38" y="74" text-anchor="end" fill="var(--muted-foreground)" font-size="12">40</text>
+              <text x="38" y="24" text-anchor="end" fill="var(--muted-foreground)" font-size="12">60ms</text>
+              <!-- Avg Line (48.02 ms -> y = 170 - 48.02*2.5 = 49.95) -->
+              <line x1="45" y1="50" x2="440" y2="50" stroke="var(--chart-3)" stroke-width="1.5" stroke-dasharray="5 3" />
+              <text x="438" y="44" text-anchor="end" fill="var(--chart-3)" font-size="12" font-weight="600">avg 48.0 ms</text>
+              <!-- Data polyline: seq 1..10 = [58.8, 47.6, 46.5, 55.6, 44.1, 53.4, 42.5, 41.6, 50.5, 39.6] -->
+              <polyline fill="none" stroke="var(--chart-1)" stroke-width="2.5"
+                points="65,23 105,51 145,53.75 185,31 225,59.75 265,36.5 305,63.75 345,66 385,43.75 425,71" />
+              <!-- Points + Labels -->
+              <g fill="var(--chart-1)">
+                <circle cx="65" cy="23" r="4" /><text x="65" y="190" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">#1</text>
+                <circle cx="105" cy="51" r="4" /><text x="105" y="190" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">#2</text>
+                <circle cx="145" cy="53.75" r="4" /><text x="145" y="190" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">#3</text>
+                <circle cx="185" cy="31" r="4" /><text x="185" y="190" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">#4</text>
+                <circle cx="225" cy="59.75" r="4" /><text x="225" y="190" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">#5</text>
+                <circle cx="265" cy="36.5" r="4" /><text x="265" y="190" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">#6</text>
+                <circle cx="305" cy="63.75" r="4" /><text x="305" y="190" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">#7</text>
+                <circle cx="345" cy="66" r="4" /><text x="345" y="190" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">#8</text>
+                <circle cx="385" cy="43.75" r="4" /><text x="385" y="190" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">#9</text>
+                <circle cx="425" cy="71" r="4" /><text x="425" y="190" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">#10</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Chart 2: Latency Breakdown (1-Hop Backhaul vs Full 2-Link E2E Relay) -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-3">
+          <div>
+            <h2 class="text-sm font-bold">Measured RTT Across Network Hops (Min / Avg)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Stage 1 Backhaul-only pings vs Stage 3 Full End-to-End IAB Relay</p>
+          </div>
+          <div class="space-y-3 pt-1 text-xs">
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="font-medium">Stage 1: PC2 MT &rarr; Donor CU-UP (10.53.2.11)</span>
+                <span class="font-mono tabular-nums">9.6 ms min / 22.6 ms avg</span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-[var(--background)] border border-[var(--border)] overflow-hidden">
+                <div class="h-full rounded-full bg-[var(--chart-2)]" style="width: 38%"></div>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="font-medium">Stage 1: PC2 MT &rarr; Donor CU-CP (10.53.1.10)</span>
+                <span class="font-mono tabular-nums">12.0 ms min / 25.4 ms avg</span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-[var(--background)] border border-[var(--border)] overflow-hidden">
+                <div class="h-full rounded-full bg-[var(--chart-2)]" style="width: 43%"></div>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="font-medium">Stage 1: PC2 MT &rarr; Donor-DU TUN (10.53.3.1)</span>
+                <span class="font-mono tabular-nums">12.0 ms min / 31.1 ms avg</span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-[var(--background)] border border-[var(--border)] overflow-hidden">
+                <div class="h-full rounded-full bg-[var(--chart-1)]" style="width: 52%"></div>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="font-medium">Stage 3: PC3 Access-UE &rarr; PC1 5GC UPF (10.45.0.1)</span>
+                <span class="font-mono tabular-nums font-bold">39.6 ms min / 48.0 ms avg</span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-[var(--background)] border border-[var(--border)] overflow-hidden">
+                <div class="h-full rounded-full bg-[var(--success)]" style="width: 80%"></div>
+              </div>
+            </div>
+          </div>
+          <div class="pt-2 border-t border-[var(--border)] grid grid-cols-3 gap-2 text-xs">
+            <div class="p-2 rounded bg-[var(--background)] border border-[var(--border)]">
+              <div class="text-[var(--muted-foreground)]">PC3 DL SINR</div>
+              <div class="font-bold tabular-nums">32.0–33.6 dB</div>
+            </div>
+            <div class="p-2 rounded bg-[var(--background)] border border-[var(--border)]">
+              <div class="text-[var(--muted-foreground)]">PC3 CQI / RI</div>
+              <div class="font-bold tabular-nums">CQI 15 / RI 1</div>
+            </div>
+            <div class="p-2 rounded bg-[var(--background)] border border-[var(--border)]">
+              <div class="text-[var(--muted-foreground)]">PC3 UL HARQ</div>
+              <div class="font-bold tabular-nums text-[var(--success)]">55/0 (0% BLER)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- iperf3 Per-Second Breakdown Tables (UL + DL) -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold">Downlink TCP (iperf3 -R, 10 s: PC1 &rarr; PC2 &rarr; PC3)</h2>
+            <span class="px-2 py-0.5 rounded text-xs font-bold border border-[var(--success)] text-[var(--success)]">0 RETR</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                  <th class="py-2 pr-3">Interval</th>
+                  <th class="py-2 pr-3">Transfer</th>
+                  <th class="py-2">Bitrate</th>
+                </tr>
+              </thead>
+              <tbody class="font-mono tabular-nums divide-y divide-[var(--border)]">
+                <tr><td class="py-1 pr-3">0–1 s</td><td class="pr-3">768 KB</td><td>6.29 Mbps</td></tr>
+                <tr><td class="py-1 pr-3">1–2 s</td><td class="pr-3">896 KB</td><td>7.34 Mbps</td></tr>
+                <tr><td class="py-1 pr-3">2–3 s</td><td class="pr-3">1.00 MB</td><td>8.39 Mbps</td></tr>
+                <tr><td class="py-1 pr-3">3–4 s</td><td class="pr-3">896 KB</td><td>7.34 Mbps</td></tr>
+                <tr><td class="py-1 pr-3">4–5 s</td><td class="pr-3">1.00 MB</td><td>8.39 Mbps</td></tr>
+                <tr><td class="py-1 pr-3">5–6 s</td><td class="pr-3">896 KB</td><td>7.34 Mbps</td></tr>
+                <tr><td class="py-1 pr-3">6–7 s</td><td class="pr-3">1.00 MB</td><td>8.39 Mbps</td></tr>
+                <tr><td class="py-1 pr-3">7–8 s</td><td class="pr-3">896 KB</td><td>7.34 Mbps</td></tr>
+                <tr><td class="py-1 pr-3">8–9 s</td><td class="pr-3">896 KB</td><td>7.34 Mbps</td></tr>
+                <tr><td class="py-1 pr-3">9–10 s</td><td class="pr-3">1.00 MB</td><td>8.39 Mbps</td></tr>
+                <tr class="font-bold bg-[var(--background)]">
+                  <td class="py-1.5 pr-3">Total (10 s)</td>
+                  <td class="pr-3">9.12 MB rx (12.2 MB tx)</td>
+                  <td class="text-[var(--success)]">7.65 Mbps rx / 10.2 tx (0 retr)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold">Uplink TCP &amp; UDP (5 s: PC3 &rarr; PC2 &rarr; PC1)</h2>
+            <span class="px-2 py-0.5 rounded text-xs font-bold border border-[var(--success)] text-[var(--success)]">0% LOSS</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                  <th class="py-2 pr-3">Interval</th>
+                  <th class="py-2 pr-3">UL TCP (Retr)</th>
+                  <th class="py-2 pr-3">UL UDP</th>
+                  <th class="py-2">Datagrams</th>
+                </tr>
+              </thead>
+              <tbody class="font-mono tabular-nums divide-y divide-[var(--border)]">
+                <tr><td class="py-1.5 pr-3">0–1 s</td><td class="pr-3">6.29 Mbps (0)</td><td class="pr-3">5.00 Mbps</td><td>464</td></tr>
+                <tr><td class="py-1.5 pr-3">1–2 s</td><td class="pr-3">3.15 Mbps (0)</td><td class="pr-3">4.99 Mbps</td><td>463</td></tr>
+                <tr><td class="py-1.5 pr-3">2–3 s</td><td class="pr-3">3.15 Mbps (0)</td><td class="pr-3">5.00 Mbps</td><td>464</td></tr>
+                <tr><td class="py-1.5 pr-3">3–4 s</td><td class="pr-3">4.19 Mbps (0)</td><td class="pr-3">5.00 Mbps</td><td>464</td></tr>
+                <tr><td class="py-1.5 pr-3">4–5 s</td><td class="pr-3">4.19 Mbps (0)</td><td class="pr-3">4.99 Mbps</td><td>463</td></tr>
+                <tr class="font-bold bg-[var(--background)]">
+                  <td class="py-2 pr-3">Summary</td>
+                  <td class="pr-3 text-[var(--success)]">4.19 Mbps (0 retr)</td>
+                  <td class="pr-3">3.40 Mbps rx</td>
+                  <td class="text-[var(--success)]">2,318/2,318 (0%, 3.22 ms)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 3: VERBATIM TERMINAL PROOF LOGS                                -->
+    <!-- =================================================================== -->
+    <section id="view-evidence" class="hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span>Stage 1 Verbatim Output (PC2 &rarr; PC1 Wireless BH)</span>
+            <span class="text-[var(--success)]">STAGE 1 PASSED</span>
+          </div>
+          <pre class="text-xs font-mono bg-[var(--background)] border border-[var(--border)] rounded-lg p-3 overflow-x-auto leading-relaxed">[PASS] Duranta IAB-MT running (pid=134822)
+[PASS] IAB-MT synced to Donor-DU cell (PCI=1)
+[PASS] Configured BAP entity / Assigned IP / Added BH-RLC channel
+[PASS] oaibap0 UP with assigned IAB TNL IPv4: 10.53.3.10
+[PASS] IAB NAS separation verified (no oaitun_ue1 on IAB-MT)
+[PASS] IAB IPC Control UDS active: /run/iab-ipc/iab_ctrl.sock
+[PASS] Ping -&gt; Donor-DU (10.53.3.1):  min/avg = 11.97 / 31.10 ms
+[PASS] Ping -&gt; Donor CU-CP (10.53.1.10): min/avg = 12.05 / 25.45 ms
+[PASS] Ping -&gt; Donor CU-UP (10.53.2.11): min/avg =  9.64 / 22.59 ms
+STAGE 1 PASSED! IAB-MT wireless backhaul to PC1 Donor is live.</pre>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span>Stage 2 Verbatim Output (PC2 IPC SHM + Wireless F1)</span>
+            <span class="text-[var(--success)]">VERIFIED</span>
+          </div>
+          <pre class="text-xs font-mono bg-[var(--background)] border border-[var(--border)] rounded-lg p-3 overflow-x-auto leading-relaxed">[PASS] Duranta IAB-MT running (pid=134822)
+[PASS] OCUDU IAB-DU running (pid=135000)
+[PASS] POSIX SHM ring active (4,325,824 bytes, lock-free SPSC)
+[PASS] F1-C SCTP ESTAB over wireless BAP (10.53.3.10 -&gt; 10.53.1.10:38472)
+[PASS] IAB-DU confirmed: MT_READY &amp; dynamic oaibap0 bind complete
+[PASS] IAB-DU confirmed: Wireless F1SetupResponse accepted by CU-CP
+[PASS] IAB-DU confirmed: Hop-1 IAB-DU cell PCI=2 activated on 2nd B210
+[PASS] OTA closed-loop timing sync active:
+       IAB OTA timing sync: sector=0 sfn0_fine_offset_samples=-3 ok=true</pre>
+        </div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2">
+        <div class="flex items-center justify-between text-xs font-bold">
+          <span>Stage 3 Verbatim Output (PC3 Access-UE &rarr; PC2 IAB-Node &rarr; PC1 5G Core)</span>
+          <span class="text-[var(--success)]">STAGE 3 PASSED</span>
+        </div>
+        <pre class="text-xs font-mono bg-[var(--background)] border border-[var(--border)] rounded-lg p-3 overflow-x-auto leading-relaxed">[PASS] Duranta Access-UE running (pid=2179839)
+[PASS] Access-UE synced to Hop-1 IAB-DU cell (PCI=2) — confirmed NOT directly attached to Donor-DU!
+[PASS] PDU Session active: oaitun_ue1 UP with IPv4 10.45.0.3
+PING 10.45.0.1 (10.45.0.1) from 10.45.0.3 oaitun_ue1: 56(84) bytes of data.
+10 packets transmitted, 10 received, 0% packet loss, time 9009ms
+rtt min/avg/max/mdev = 39.566/48.021/58.785/6.092 ms
+[PASS] End-to-End ICMP ping PASSED (10/10, 0% packet loss)
+[  5] 0.00-5.00 sec  2.50 MBytes  4.19 Mbits/sec  0 retr   sender (UL TCP)
+[PASS] End-to-End iperf3 TCP (UL) PASSED over IAB wireless relay
+[  5] 0.00-10.04 sec 12.2 MBytes  10.2 Mbits/sec  0 retr   sender (DL TCP -R)
+[  5] 0.00-10.00 sec 9.12 MBytes  7.65 Mbits/sec           receiver (DL TCP -R)
+[PASS] End-to-End iperf3 TCP (DL -R) PASSED over IAB wireless relay
+[  5] 0.00-7.35 sec  2.98 MBytes  3.40 Mbits/sec  3.224 ms  0/2318 (0%)  receiver (UL UDP)
+[PASS] End-to-End iperf3 UDP PASSED over IAB wireless relay
+STAGE 3 PASSED! Full 3-PC / 4-USRP-B210 IAB End-to-End relay verified!</pre>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const tabs = ['slide', 'metrics', 'evidence'];
+    let cleanMode = false;
+
+    function setTab(active) {
+      tabs.forEach((t) => {
+        const view = document.getElementById('view-' + t);
+        const btn = document.getElementById('btn-tab-' + t);
+        if (t === active) {
+          view.classList.remove('hidden');
+          btn.classList.add('bg-[var(--primary)]', 'text-[var(--primary-foreground)]');
+          btn.classList.remove('bg-[var(--card)]', 'text-[var(--foreground)]');
+        } else {
+          view.classList.add('hidden');
+          btn.classList.remove('bg-[var(--primary)]', 'text-[var(--primary-foreground)]');
+          btn.classList.add('bg-[var(--card)]', 'text-[var(--foreground)]');
+        }
+      });
+    }
+
+    function toggleCleanMode() {
+      cleanMode = !cleanMode;
+      document.getElementById('toolbar').classList.toggle('hidden', cleanMode);
+      document.getElementById('exit-clean').classList.toggle('hidden', !cleanMode);
+    }
+  </script>
+</body>
+</html>
