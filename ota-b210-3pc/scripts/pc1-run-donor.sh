@@ -62,10 +62,14 @@ cleanup() {
     echo ""
     echo "[pc1-donor] Stopping Donor RAN cleanly (DU -> CU-UP -> CU-CP) to flush logs/PCAPs..."
     for (( idx=${#PIDS[@]}-1; idx>=0; idx-- )); do
-        kill -TERM "${PIDS[idx]}" 2>/dev/null || true
-    done
-    sleep 2
-    for pid in "${PIDS[@]}"; do
+        local pid="${PIDS[idx]}"
+        kill -TERM "${pid}" 2>/dev/null || true
+        for _ in $(seq 1 20); do
+            if ! kill -0 "${pid}" 2>/dev/null; then
+                break
+            fi
+            sleep 0.4
+        done
         kill -KILL "${pid}" 2>/dev/null || true
     done
 }
