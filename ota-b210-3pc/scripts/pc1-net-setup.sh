@@ -13,9 +13,11 @@ require_root
 load_ota_env
 
 DUMMY_IFACE="iab-ran0"
+UE_SUBNET="${UPF_UE_GATEWAY_IP%.*.*}.0.0/16"
 
 if [[ "${1:-}" == "--teardown" ]]; then
-    echo "[pc1-net] Tearing down ${DUMMY_IFACE} and ogstun..."
+    echo "[pc1-net] Tearing down ${DUMMY_IFACE}, ogstun, and policy routing rules..."
+    ip rule del pref 100 to "${UE_SUBNET}" lookup main 2>/dev/null || true
     ip link del "${DUMMY_IFACE}" 2>/dev/null || true
     ip link del ogstun 2>/dev/null || true
     echo "[pc1-net] Teardown complete."
@@ -51,7 +53,12 @@ sysctl -w \
     "net.ipv4.conf.${DUMMY_IFACE}.rp_filter=0" \
     net.ipv4.conf.ogstun.rp_filter=0 >/dev/null
 
-UE_SUBNET="${UPF_UE_GATEWAY_IP%.*.*}.0.0/16"
+# Ensure UE subnet (10.45.0.0/16) routes to ogstun via 'main' even if MicroK8s/Calico
+# has a custom policy routing table (e.g. table 1045) intercepting 10.45.0.0/16.
+if ! ip rule show | grep -qE "^100:.*to ${UE_SUBNET//./\\.} lookup main"; then
+    ip rule add pref 100 to "${UE_SUBNET}" lookup main
+fi
+
 iptables -t nat -C POSTROUTING -s "${UE_SUBNET}" ! -o ogstun -j MASQUERADE 2>/dev/null || \
     iptables -t nat -A POSTROUTING -s "${UE_SUBNET}" ! -o ogstun -j MASQUERADE
 iptables -C FORWARD -i ogstun -j ACCEPT 2>/dev/null || iptables -A FORWARD -i ogstun -j ACCEPT
