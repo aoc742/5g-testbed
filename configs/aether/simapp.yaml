@@ -52,6 +52,22 @@ configuration:
               arp: 6
               pdb: 300
               pelr: 6
+        - dnn: "ims"
+          dns-primary: "10.53.20.10"
+          dns-secondary: "8.8.8.8"
+          pcscf-primary: "10.53.20.20"
+          mtu: 1400
+          ue-ip-pool: "10.46.0.0/16"
+          ue-dnn-qos:
+            dnn-mbr-downlink: 100
+            dnn-mbr-uplink: 100
+            bitrate-unit: "Mbps"
+            traffic-class:
+              name: "ims-signaling"
+              qci: 5
+              arp: 1
+              pdb: 100
+              pelr: 6
       site-info: "workspace"
 
   network-slices:

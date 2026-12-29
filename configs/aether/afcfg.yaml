@@ -1,0 +1,47 @@
+info:
+  version: 1.0.0
+  description: Aether SD-Core Application Function (AF) for IMS N5 Policy Authorization
+
+logger:
+  level: info
+
+configuration:
+  afName: AF
+  nrfUri: https://nrf:29510
+  sbi:
+    scheme: https
+    bindingIPv4: "0.0.0.0"
+    registerIPv4: af
+    port: 29520
+    tls:
+      pem: /certs/af/tls.crt
+      key: /certs/af/tls.key
+  northbound:
+    bindingIPv4: "0.0.0.0"
+    port: 7782
+  metrics:
+    bindingIPv4: "0.0.0.0"
+    port: 8080
+  media:
+    dnn: ims
+    afAppId: '+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel"'
+    # MediaComponentVersioning, IMS_SBI, NetLoc, EnhancedSubscriptionToNotification, AuthorizationWithRequiredQoS
+    suppFeat: "14034"
+    audio:
+      qosReference: qosVoNR
+      marBwDl: 128 Kbps
+      marBwUl: 128 Kbps
+      rtcpMarBwDl: 128 Kbps
+      rtcpMarBwUl: 128 Kbps
+    video:
+      qosReference: qosViNR
+      marBwDl: 2048 Kbps
+      marBwUl: 2048 Kbps
+      rtcpMarBwDl: 128 Kbps
+      rtcpMarBwUl: 128 Kbps
+    events:
+      - event: QOS_NOTIF
+        notifMethod: PERIODIC
+        repPeriod: 60
+      - event: ANI_REPORT
+        notifMethod: ONE_TIME

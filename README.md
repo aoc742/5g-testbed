@@ -2,7 +2,7 @@
 
 A Docker Compose development workspace for writing, compiling, debugging, and testing **OCUDU** (`gitlab.com/ocudu/ocudu`) and **Duranta 5G NR UE** (`github.com/duranta-project/openairinterface5g`) against **Intel Aether 5G Core (SD-Core)** (`ghcr.io/omec-project/*`) on **Windows 11 + Docker Desktop + WSL2** using **ZeroMQ (ZMQ)** virtual RF—no SDR/USRP hardware required.
 
-> See [docs/AETHER_5GC_MIGRATION.md](docs/AETHER_5GC_MIGRATION.md) for a full comparison of Intel Aether 5GC vs. Open5GS and all configuration/architectural details.
+> See [docs/AETHER_5GC_MIGRATION.md](docs/AETHER_5GC_MIGRATION.md) for a full comparison of Intel Aether 5GC vs. Open5GS, and [docs/AETHER_IMS_KAMAILIO.md](docs/AETHER_IMS_KAMAILIO.md) for the **Kamailio Voice (VoNR) & IMS** architecture, N5 AF QoS integration, and usage guide.
 
 ---
 
@@ -15,15 +15,17 @@ All control-plane (SCTP/HTTPS SBI/PFCP), user-plane (GTP-U/N3/F1-U/N6), and virt
 | **`aether-amf`** | Intel Aether SD-Core AMF | `10.53.1.2` | — | `10.53.10.11` (CP) | N2 NGAP (SCTP `38412`), HTTPS SBI (`29518`) |
 | **`aether-upf-{bess,pfcp,routectl}`** | Intel Aether BESS-UPF (`af_packet`) | `10.53.1.3` (`access`) | — | `10.53.10.20` (N4), `10.53.20.3` (`core`) | N3 GTP-U (UDP `2152`), N4 PFCP (`8805`), N6 IPv4 |
 | **`aether-dn`** | N6 Data Network Router / NAT | — | — | `10.53.20.2` (N6) | N6 gateway (`10.45.0.0/16` via `10.53.20.3`), `ping`/`iperf3`/`checksctp` |
-| **`aether-{mongodb,webui,simapp,nrf,udr,udm,ausf,pcf,nssf,smf}`** | Aether 5GC Control Plane + MongoDB `rs0` | — | — | `10.53.10.2–12` (CP) | HTTPS SBI + OAuth2, WebUI (`:5000`/`:5001`), PFCP |
+| **`aether-{mongodb,webui,simapp,nrf,udr,udm,ausf,pcf,nssf,smf,af}`** | Aether 5GC Control Plane + AF (N5) + MongoDB `rs0` | — | — | `10.53.10.2–13` (CP) | HTTPS SBI + OAuth2, N5 AF (`:7782`), WebUI (`:5000`/`:5001`), PFCP |
+| **`ims-{dns,mysql,pyhss,icscf,scscf,smsc,pcscf,rtpengine}`** | Kamailio IMS + PyHSS + RTPengine + BIND9 DNS | — | — | `10.53.20.10–20` (N6), `10.53.10.21` (P-CSCF CP) | SIP (`:5060`/`:4060`/`:6060`/`:7090`), Diameter Cx (`:3875`), RTP (`:49000–50000`), DNS (`:53`) |
 | **`ocudu-cu-cp`** | `ocucp` (CU Control Plane) | `10.53.1.10` | — | — | N2 → `10.53.1.2`, E1AP bind `10.53.1.10`, F1AP bind `10.53.1.10` |
 | **`ocudu-cu-up`** | `ocuup` (CU User Plane) | `10.53.1.11` | `10.53.2.11` | — | E1AP → `10.53.1.10`, N3 → `10.53.1.3`, F1-U bind `10.53.2.11` |
 | **`ocudu-du`** | `odu` (Distributed Unit) | `10.53.1.12` | `10.53.2.12` | — | F1AP → `10.53.1.10`, F1-U bind `10.53.2.12`, ZMQ via broker |
 | **`zmq-rf-broker`** | ZeroMQ Virtual RF Broker | `10.53.1.15` | — | — | ZMQ RF routing between DU and UE |
-| **`duranta-ue`** | `nr-uesoftmodem` (`oai_zmqdevif`) | `10.53.1.20` | — | — | ZMQ via broker, `oaitun_ue1` (`10.45.0.x`) |
+| **`duranta-ue`** | `nr-uesoftmodem` (`oai_zmqdevif`) | `10.53.1.20` | — | — | ZMQ via broker, `oaitun_ue1` (`10.45.0.x`), optional `oaitun_ims1` (`10.46.0.x`) |
 
 ### Synchronized 5G Parameters
-- **PLMN:** `00101` (`MCC=001`, `MNC=01`) | **TAC:** `7` | **S-NSSAI:** `SST=1`, `SD=0x010203` (`66051`) | **DNN:** `internet`
+- **PLMN:** `00101` (`MCC=001`, `MNC=01`) | **TAC:** `7` | **S-NSSAI:** `SST=1`, `SD=0x010203` (`66051`) | **DNNs:** `internet` (`10.45.0.0/16`), `ims` (`10.46.0.0/16`)
+- **IMS Realm & P-CSCF:** `ims.mnc001.mcc001.3gppnetwork.org`, P-CSCF/RTPengine `10.53.20.20`, IMS DNS `10.53.20.10`, PyHSS `10.53.20.12` (MSISDNs `9000000001`–`9000000010`)
 - **Cell:** Band **n78 TDD**, `ARFCN 632628` (`3489.42 MHz`), `20 MHz` (`51 PRBs`), `30 kHz SCS`, `23.04 Msps` (`E=1` 3/4 FFT)
 - **Test USIM:** `IMSI=001010123456780` (range `.780`–`.789` provisioned via `configs/aether/simapp.yaml`), `K=00112233445566778899aabbccddeeff`, `OPc=63bfa50ee6523365ff14c1f45f88737d`
 
@@ -105,17 +107,18 @@ make run-cu-up
 make run-du
 
 # Terminal 4 — Duranta 5G NR UE (attaches over ZMQ, establishes PDU session & oaitun_ue1)
-make run-ue
+make run-ue          # Or `make run-ue-ims` for dual-PDU (internet oaitun_ue1 + ims oaitun_ims1)
 ```
 
-### 3. Verify End-to-End 5G Data Plane
+### 3. Verify End-to-End 5G Data Plane & VoNR / Kamailio IMS
 Once `duranta-ue` reports an assigned IP on `oaitun_ue1` (e.g. `10.45.0.1`), run:
 ```bash
 make ping-test       # Pings Aether N6 Data Network (10.53.20.2) over oaitun_ue1
 ```
-Or run the fully automated end-to-end baseline test (starts CU-CP → CU-UP → DU → UE, pings `10.53.20.2`, flushes PCAPs, and validates NGAP/F1AP with `tshark`):
+Or run the fully automated end-to-end tests:
 ```bash
-make e2e-baseline
+make e2e-baseline    # Automated baseline 5G SA attach, ping, and tshark NGAP/F1AP PCAP verification
+make e2e-ims         # Automated dual-PDU VoNR + Kamailio IMS (DNS, REGISTER, INVITE/RTP/BYE, N5 DRB 3 QoS, SMSoIMS)
 ```
 You can also run `iperf3` between `aether-dn` (`10.53.20.2`) and `duranta-ue` (`oaitun_ue1`), or open the auto-generated packet captures in `./pcaps/` (`cu_cp_ngap.pcap`, `cu_cp_e1ap.pcap`, `cu_cp_f1ap.pcap`, `cu_up_f1u.pcap`, `cu_up_n3.pcap`, `du_mac.pcap`) directly in **Wireshark** on Windows!
 

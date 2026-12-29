@@ -4,6 +4,8 @@ set -euo pipefail
 ACCESS_IP="${UPF_ACCESS_IP:-10.53.1.3}"
 CORE_IP="${UPF_CORE_IP:-10.53.20.3}"
 CORE_GW="${UPF_CORE_GW:-10.53.20.2}"
+PCSCF_IP="${UPF_PCSCF_IP:-10.53.20.20}"
+IMS_DNS_IP="${UPF_IMS_DNS_IP:-10.53.20.10}"
 CU_UP_IP="${CU_UP_N3_IP:-10.53.1.11}"
 
 rename_iface_by_ip() {
@@ -40,6 +42,8 @@ fi
 
 # Prime ARP tables before BESS + routectl sync routes
 ping -c 1 -W 1 "${CORE_GW}" >/dev/null 2>&1 || true
+ping -c 1 -W 1 "${PCSCF_IP}" >/dev/null 2>&1 || true
+ping -c 1 -W 1 "${IMS_DNS_IP}" >/dev/null 2>&1 || true
 
 rm -f /tmp/bess-ready
 
@@ -79,10 +83,12 @@ fi
 echo "[aether-upf] BESS up4.bess pipeline loaded successfully."
 touch /tmp/bess-ready
 
-# Keep ARP neighbor cache warm for N6 gateway and N3 CU-UP so routectl maintains valid L2 next-hops
+# Keep ARP neighbor cache warm for N6 gateway, IMS P-CSCF/DNS, and N3 CU-UP so routectl maintains valid L2 next-hops
 (
     while kill -0 "${BESS_PID}" 2>/dev/null; do
         ping -c 1 -W 1 "${CORE_GW}" >/dev/null 2>&1 || true
+        ping -c 1 -W 1 "${PCSCF_IP}" >/dev/null 2>&1 || true
+        ping -c 1 -W 1 "${IMS_DNS_IP}" >/dev/null 2>&1 || true
         ping -c 1 -W 1 "${CU_UP_IP}" >/dev/null 2>&1 || true
         sleep 5
     done

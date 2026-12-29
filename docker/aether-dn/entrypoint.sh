@@ -15,14 +15,18 @@ fi
 echo "[aether-dn] SCTP support verified."
 
 UE_POOL="${UE_POOL:-10.45.0.0/16}"
+IMS_UE_POOL="${IMS_UE_POOL:-10.46.0.0/16}"
 UPF_CORE_IP="${UPF_CORE_IP:-10.53.20.3}"
 
-# Route return traffic for the UE IP pool back to BESS-UPF's N6 (core) interface
+# Route return traffic for internet & IMS UE IP pools back to BESS-UPF's N6 (core) interface
 ip route replace "${UE_POOL}" via "${UPF_CORE_IP}"
+ip route replace "${IMS_UE_POOL}" via "${UPF_CORE_IP}"
 
 # Enable NAT masquerade for UE traffic egressing beyond N6 (optional internet reachability)
 iptables -t nat -C POSTROUTING -s "${UE_POOL}" -j MASQUERADE 2>/dev/null || \
     iptables -t nat -A POSTROUTING -s "${UE_POOL}" -j MASQUERADE
+iptables -t nat -C POSTROUTING -s "${IMS_UE_POOL}" -j MASQUERADE 2>/dev/null || \
+    iptables -t nat -A POSTROUTING -s "${IMS_UE_POOL}" -j MASQUERADE
 
-echo "[aether-dn] N6 Data Network ready (IP=$(hostname -I | awk '{print $1}'), route ${UE_POOL} via ${UPF_CORE_IP})."
+echo "[aether-dn] N6 Data Network ready (IP=$(hostname -I | awk '{print $1}'), routes ${UE_POOL}, ${IMS_UE_POOL} via ${UPF_CORE_IP})."
 exec sleep infinity

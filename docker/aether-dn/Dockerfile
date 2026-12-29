@@ -12,6 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     lksctp-tools \
     openssl \
     procps \
+    python3 \
     tcpdump \
     && rm -rf /var/lib/apt/lists/*
 

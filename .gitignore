@@ -7,3 +7,7 @@ pcaps/
 
 # Local environment overrides
 .env
+
+# Python bytecode caches
+__pycache__/
+*.pyc

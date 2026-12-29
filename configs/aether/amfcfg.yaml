@@ -41,6 +41,7 @@ configuration:
     - namf-oam
   supportDnnList:
     - internet
+    - ims
   security:
     integrityOrder:
       - NIA2

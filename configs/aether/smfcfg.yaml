@@ -19,6 +19,8 @@ configuration:
     topicName: sdcore-data-source-smf
   pfcp:
     addr: "10.53.10.12"
+  pcscfInfos:
+    ipv4: "10.53.20.20"
   smfName: SMF
   nrfUri: https://nrf:29510
   webuiUri: http://webui:5001

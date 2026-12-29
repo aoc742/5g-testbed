@@ -13,7 +13,8 @@ All components write logs directly to `./logs/` on the host:
 
 | Layer / Interface | Log Source | What to Look For |
 | :--- | :--- | :--- |
-| Core (N2 / SBI / N4 / UPF) | `make logs-core` (`docker logs aether-{amf,smf,upf-pfcp,upf-bess,upf-routectl,simapp}`) | `send NG-Setup response`, `handle PDU Session Resource Setup Response`, `association setup done` |
+| Core (N2 / SBI / N4 / N5 / UPF) | `make logs-core` (`docker logs aether-{amf,smf,pcf,af,upf-pfcp,upf-bess,upf-routectl,simapp}`) | `send NG-Setup response`, `handle PDU Session Resource Setup Response`, `createPDUAudio`, `association setup done` |
+| Kamailio IMS & VoNR | `make logs-ims` (`docker logs ims-{pcscf,icscf,scscf,smsc,pyhss,rtpengine,dns}`) | Diameter Cx Peer up, `REGISTER 200 OK`, `updatePDUSession-Audio`, RTPengine media relay |
 | CU-CP (N2 / E1 / F1-C) | `logs/ocudu/cu_cp.log` | NG Setup, E1 Setup, F1 Setup, RRC Setup / Security Mode |
 | CU-UP (E1 / F1-U / N3) | `logs/ocudu/cu_up.log` | E1 Bearer Context Setup, GTP-U tunnel bindings |
 | DU (F1-C / F1-U / PHY) | `logs/ocudu/du.log` | F1 Setup, RACH/PRACH detection, PDSCH/PUSCH CRC |
@@ -39,7 +40,8 @@ docker exec ocudu-du tcpdump -ni any host 10.53.2.11 and udp port 2152
   - Wait 2 seconds after stopping `odu` / `nr-uesoftmodem` before restarting so ZMQ TCP sockets release cleanly.
 - **Registration Rejected (`allowed nssai list is nil` or Auth/PLMN mismatch):** Verify `configs/aether/simapp.yaml` matches `configs/duranta/ue_*.conf` (`IMSI`, `K`, `OPc`), and confirm `PLMN=00101` / `TAC=7` / `SST=1` / **`SD=0x010203`** (`66051` in OCUDU, `"010203"` in Aether `simapp.yaml` & `nssfcfg.yaml`) are aligned across Core, CU-CP, DU, and UE.
 - **AMF `state mismatch` at `DeregistrationInitiated` on rerun:** Run `docker compose restart aether-amf` (done automatically by `make e2e-baseline`) to clear stale in-memory UE FSM state.
-- **No N3/N6 data-plane replies from `10.53.20.2`:** Check `docker logs aether-upf-routectl` to verify BESS learned MACs for `10.53.1.11` (`ocudu-cu-up` on `access`) and `10.53.20.2` (`aether-dn` on `core`), and verify `aether-dn` has route `10.45.0.0/16 via 10.53.20.3`.
+- **No N3/N6 data-plane replies from `10.53.20.2` or `10.53.20.20`:** Check `docker logs aether-upf-routectl` to verify BESS learned MACs for `10.53.1.11` (`ocudu-cu-up` on `access`), `10.53.20.2` (`aether-dn` on `core`), `10.53.20.10` (`ims-dns`), and `10.53.20.20` (`ims-pcscf`), and verify return routes `10.45.0.0/16` & `10.46.0.0/16 via 10.53.20.3`.
+- **IMS SIP `477/TM` or missing VoNR `DRB 3`:** Verify `ims-pcscf` can reach `aether-af` (`10.53.10.13:7782`), callee SIP UA listens on TCP+UDP (Kamailio `IPSEC_FORWARD_TRYTCP`), and `duranta-ue` routes `10.53.20.0/24` via `oaitun_ims1`.
 
 ## 4. Interactive `gdb` Debugging
 

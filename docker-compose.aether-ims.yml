@@ -1,0 +1,302 @@
+# Intel Aether Kamailio IMS & VoNR Stack (aetherproject/ims-*:rel-1.2.1)
+# Included alongside docker-compose.aether-core.yml by docker-compose.yml.
+#
+# Architecture (connected to aether_n6_net 10.53.20.0/24; P-CSCF also bridges to aether_cp_net for N5 AF):
+#   - ims-dns        (10.53.20.10)              - Authoritative BIND9 DNS for ims.mnc001.mcc001.3gppnetwork.org
+#   - ims-mysql      (10.53.20.11)              - MySQL store for PyHSS, I-CSCF, S-CSCF, P-CSCF, SMSC
+#   - ims-pyhss      (10.53.20.12)              - PyHSS (Diameter Cx/Dx :3875, REST Provisioning API :8080)
+#   - ims-provision  (init)                     - Auto-provisions APNs & IMS subscribers (001010123456780-789)
+#   - ims-icscf      (10.53.20.13)              - Kamailio I-CSCF (SIP :4060, Diameter Cx :3869)
+#   - ims-scscf      (10.53.20.14)              - Kamailio S-CSCF (SIP :6060, Diameter Cx :3870)
+#   - ims-smsc       (10.53.20.15)              - Kamailio SMSC (SIP :7090, SMS over IMS / SMSoNR)
+#   - ims-pcscf      (10.53.20.20, 10.53.10.21) - Kamailio P-CSCF (SIP :5060, DEPLOY_MODE=5G -> aether-af :7782)
+#   - ims-rtpengine  (shares ims-pcscf netns)   - RTPengine VoNR/ViNR media relay (:2223 NG, :49000-50000 RTP)
+
+x-ims-common-env: &ims-common-env
+  MCC: "001"
+  MNC: "01"
+  DNS_IP: "10.53.20.10"
+  MYSQL_IP: "10.53.20.11"
+  PYHSS_IP: "10.53.20.12"
+  PYHSS_BIND_PORT: "3875"
+  ICSCF_IP: "10.53.20.13"
+  ICSCF_BIND_PORT: "3869"
+  SCSCF_IP: "10.53.20.14"
+  SCSCF_BIND_PORT: "3870"
+  SMSC_IP: "10.53.20.15"
+  PCSCF_IP: "10.53.20.20"
+  PCSCF_PUB_IP: "10.53.20.20"
+  PCSCF_BIND_PORT: "3871"
+  PCRF_BIND_PORT: "3868"
+  SCP_IP: "10.53.10.13"
+  RTPENGINE_IP: "10.53.20.20"
+  UPF_IP: "10.53.20.3"
+  DOCKER_HOST_IP: "10.53.20.20"
+  UE_IPV4_INTERNET: "${UE_POOL:-10.45.0.0/16}"
+  UE_IPV4_IMS: "${IMS_UE_POOL:-10.46.0.0/16}"
+
+services:
+  ims-dns:
+    image: aetherproject/ims-dns:rel-1.2.1
+    container_name: ims-dns
+    hostname: ims-dns
+    cap_add:
+      - NET_ADMIN
+    environment:
+      <<: *ims-common-env
+      FORWARDER_IP: "8.8.8.8"
+    volumes:
+      - ./configs/ims/dns:/mnt/dns:ro
+    networks:
+      aether_n6_net:
+        ipv4_address: 10.53.20.10
+        aliases:
+          - ims-dns
+          - dns
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/53'"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  ims-mysql:
+    image: aetherproject/ims-mysql:rel-1.2.1
+    container_name: ims-mysql
+    hostname: ims-mysql
+    environment:
+      <<: *ims-common-env
+    volumes:
+      - ims-mysql-data:/var/lib/mysql
+    networks:
+      aether_n6_net:
+        ipv4_address: 10.53.20.11
+        aliases:
+          - ims-mysql
+          - mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  ims-pyhss:
+    image: aetherproject/ims-pyhss:rel-1.2.1
+    container_name: ims-pyhss
+    hostname: hss
+    depends_on:
+      ims-dns:
+        condition: service_healthy
+      ims-mysql:
+        condition: service_healthy
+    dns:
+      - 10.53.20.10
+    environment:
+      <<: *ims-common-env
+    volumes:
+      - ./configs/ims/pyhss:/mnt/pyhss:ro
+      - ./logs/ims/pyhss:/pyhss/log
+    networks:
+      aether_n6_net:
+        ipv4_address: 10.53.20.12
+        aliases:
+          - pyhss
+          - hss
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python3 -c 'import socket; s1=socket.create_connection((\"10.53.20.12\",8080),2); s1.close(); s2=socket.create_connection((\"10.53.20.12\",3875),2); s2.close()'",
+        ]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  ims-provision:
+    image: aetherproject/ims-pyhss:rel-1.2.1
+    container_name: ims-provision
+    depends_on:
+      ims-pyhss:
+        condition: service_healthy
+    entrypoint: ["python3", "/scripts/provision.py"]
+    environment:
+      PYHSS_URL: "http://10.53.20.12:8080"
+      CONFIG: "/scripts/subscribers.json"
+    volumes:
+      - ./configs/ims/provision:/scripts:ro
+    networks:
+      aether_n6_net:
+        ipv4_address: 10.53.20.19
+    restart: "no"
+
+  ims-icscf:
+    image: aetherproject/ims-kamailio:rel-1.2.1
+    container_name: ims-icscf
+    hostname: icscf
+    depends_on:
+      ims-dns:
+        condition: service_healthy
+      ims-mysql:
+        condition: service_healthy
+      ims-pyhss:
+        condition: service_healthy
+    dns:
+      - 10.53.20.10
+    environment:
+      <<: *ims-common-env
+      COMPONENT_NAME: icscf
+    volumes:
+      - ./configs/ims/icscf:/mnt/icscf:ro
+    networks:
+      aether_n6_net:
+        ipv4_address: 10.53.20.13
+        aliases:
+          - icscf
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/10.53.20.13/4060'"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  ims-scscf:
+    image: aetherproject/ims-kamailio:rel-1.2.1
+    container_name: ims-scscf
+    hostname: scscf
+    depends_on:
+      ims-dns:
+        condition: service_healthy
+      ims-mysql:
+        condition: service_healthy
+      ims-pyhss:
+        condition: service_healthy
+    dns:
+      - 10.53.20.10
+    environment:
+      <<: *ims-common-env
+      COMPONENT_NAME: scscf
+    volumes:
+      - ./configs/ims/scscf:/mnt/scscf:ro
+    networks:
+      aether_n6_net:
+        ipv4_address: 10.53.20.14
+        aliases:
+          - scscf
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/10.53.20.14/6060'"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  ims-smsc:
+    image: aetherproject/ims-kamailio:rel-1.2.1
+    container_name: ims-smsc
+    hostname: smsc
+    depends_on:
+      ims-dns:
+        condition: service_healthy
+      ims-mysql:
+        condition: service_healthy
+    dns:
+      - 10.53.20.10
+    environment:
+      <<: *ims-common-env
+      COMPONENT_NAME: smsc
+    volumes:
+      - ./configs/ims/smsc:/mnt/smsc:ro
+    networks:
+      aether_n6_net:
+        ipv4_address: 10.53.20.15
+        aliases:
+          - smsc
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/10.53.20.15/7090'"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  ims-pcscf:
+    image: aetherproject/ims-kamailio:rel-1.2.1
+    container_name: ims-pcscf
+    hostname: pcscf
+    depends_on:
+      ims-dns:
+        condition: service_healthy
+      ims-mysql:
+        condition: service_healthy
+      ims-icscf:
+        condition: service_healthy
+      ims-scscf:
+        condition: service_healthy
+      aether-af:
+        condition: service_healthy
+    dns:
+      - 10.53.20.10
+    cap_add:
+      - NET_ADMIN
+    environment:
+      <<: *ims-common-env
+      COMPONENT_NAME: pcscf
+      DEPLOY_MODE: "5G"
+      N5_PROXY_IP: "10.53.10.13"
+      N5_PROXY_PORT: "7782"
+    volumes:
+      - ./configs/ims/pcscf:/mnt/pcscf:ro
+    networks:
+      aether_n6_net:
+        ipv4_address: 10.53.20.20
+        aliases:
+          - pcscf
+      aether_cp_net:
+        ipv4_address: 10.53.10.21
+        aliases:
+          - ims-pcscf-n5
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/10.53.20.20/5060'"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  ims-rtpengine:
+    image: aetherproject/ims-rtpengine:rel-1.2.1
+    container_name: ims-rtpengine
+    network_mode: "service:ims-pcscf"
+    depends_on:
+      ims-pcscf:
+        condition: service_started
+    cap_add:
+      - NET_ADMIN
+    environment:
+      TABLE: "-1"
+      INTERFACE: "10.53.20.20"
+      LISTEN_NG: "10.53.20.20:2223"
+      LISTEN_CLI: "127.0.0.1:9901"
+      PIDFILE: "/run/ngcp-rtpengine-daemon.pid"
+      PORT_MIN: "49000"
+      PORT_MAX: "50000"
+      NO_FALLBACK: "no"
+      TOS: "184"
+    volumes:
+      - ./configs/ims/rtpengine:/mnt/rtpengine:ro
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9901'"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+networks:
+  aether_cp_net:
+    name: aether_cp_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.53.10.0/24
+          gateway: 10.53.10.1
+  aether_n6_net:
+    name: aether_n6_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.53.20.0/24
+          gateway: 10.53.20.1
+
+volumes:
+  ims-mysql-data:

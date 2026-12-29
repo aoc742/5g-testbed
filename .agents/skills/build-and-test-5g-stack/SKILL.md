@@ -50,18 +50,20 @@ Start each component in its own terminal (or background session) and wait for ha
    ```bash
    make run-du
    ```
-4. **Duranta UE (`10.53.1.20`)** — wait for RRC Connected, Registration Accept, and `oaitun_ue1` IP assignment:
+4. **Duranta UE (`10.53.1.20`)** — wait for RRC Connected, Registration Accept, and `oaitun_ue1` IP assignment (or `oaitun_ue1` + `oaitun_ims1` for VoNR/IMS):
    ```bash
-   make run-ue
+   make run-ue          # Baseline internet PDU session (oaitun_ue1)
+   make run-ue-ims      # Dual PDU sessions: internet (oaitun_ue1) + ims (oaitun_ims1)
    ```
 
 ## 4. End-to-End Verification
 
-Verify user-plane traffic traverses `duranta-ue` → ZMQ → `ocudu-du` → F1-U (`10.53.2.0/24`) → `ocudu-cu-up` → N3 (`10.53.1.3`) → `aether-upf-bess` → N6 (`10.53.20.3`) → `aether-dn` (`10.53.20.2`):
+Verify user-plane traffic traverses `duranta-ue` → ZMQ → `ocudu-du` → F1-U (`10.53.2.0/24`) → `ocudu-cu-up` → N3 (`10.53.1.3`) → `aether-upf-bess` → N6 (`10.53.20.3`) → `aether-dn` (`10.53.20.2`) / `ims-pcscf` (`10.53.20.20`):
 
 ```bash
 make ping-test       # Interactive ping to 10.53.20.2 over oaitun_ue1
 make e2e-baseline    # Fully automated E2E bring-up, ping, and PCAP verification
+make e2e-ims         # Fully automated dual-PDU VoNR + Kamailio IMS + N5 AF QoS + SMSoIMS verification
 ```
 
-Confirm 0% packet loss to `10.53.20.2` and inspect `make logs-core`, `./logs/`, or `./pcaps/` if any handshake fails.
+Confirm 0% packet loss to `10.53.20.2` (and `10.53.20.20` for IMS) and inspect `make logs-core`, `make logs-ims`, `./logs/`, or `./pcaps/` if any handshake fails.

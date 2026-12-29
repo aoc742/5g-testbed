@@ -3,11 +3,11 @@ COMPOSE := docker compose
 
 .PHONY: help env clone images up down down-2hop down-miab down-phase9 down-nrdc ps check-sctp \
         build-ocudu build-duranta build-all \
-        test-ocudu test-duranta test-broker test-all verify-traceability sync-traceability verify-pcap e2e-baseline \
+        test-ocudu test-duranta test-broker test-all verify-traceability sync-traceability verify-pcap e2e-baseline e2e-ims \
         verify-phase3 verify-phase4 verify-phase5 phase6-2hop verify-phase6 phase7-tdd phase7-miab verify-phase7 phase8-nrdc verify-phase8 verify-ota-hil phase9-ota-sec verify-phase9 status-all commit-phase push-all \
-        run-cu-cp run-cu-up run-du run-ue \
-        logs-core ping-test \
-        shell-core shell-cu-cp shell-cu-up shell-du shell-ue
+        run-cu-cp run-cu-up run-du run-ue run-ue-ims \
+        logs-core logs-ims ping-test \
+        shell-core shell-upf shell-ims shell-cu-cp shell-cu-up shell-du shell-ue
 
 DOCKER_TTY := $(shell test -t 0 && echo -it)
 BUILD_JOBS ?= 6
@@ -37,12 +37,15 @@ help:
 	@echo "  1. make run-cu-cp   Start OCUDU CU-CP (N2 -> Aether AMF + E1 + F1-C)"
 	@echo "  2. make run-cu-up   Start OCUDU CU-UP (E1 + N3 -> Aether BESS-UPF + F1-U)"
 	@echo "  3. make run-du      Start OCUDU DU    (F1-C + F1-U + ZMQ)"
-	@echo "  4. make run-ue      Start Duranta UE  (ZMQ -> oaitun_ue1)"
+	@echo "  4. make run-ue      Start Duranta UE  (ZMQ -> oaitun_ue1, internet DNN)"
+	@echo "     make run-ue-ims  Start Duranta UE  (dual PDU: oaitun_ue1 internet + oaitun_ue2 ims)"
 	@echo "  5. make ping-test   Ping Aether N6 Data Network (10.53.20.2) over UE PDU session"
+	@echo "     make e2e-ims     Automated E2E VoNR/IMS test (dual PDU, SIP REGISTER, INVITE+RTP+N5 AF, SMS)"
 	@echo ""
 	@echo "Interactive shells / debugging:"
-	@echo "  make shell-core | shell-upf | shell-cu-cp | shell-cu-up | shell-du | shell-ue"
-	@echo "  make logs-core      Tail Aether AMF, SMF, UPF (PFCP/BESS), and SIMApp logs"
+	@echo "  make shell-core | shell-upf | shell-ims | shell-cu-cp | shell-cu-up | shell-du | shell-ue"
+	@echo "  make logs-core      Tail Aether AMF, SMF, AF, UPF (PFCP/BESS), and SIMApp logs"
+	@echo "  make logs-ims       Tail Kamailio P/I/S-CSCF, SMSC, PyHSS, and RTPengine logs"
 	@echo "  make down           Stop containers (preserves build/ccache volumes)"
 
 env:
@@ -121,6 +124,9 @@ verify-pcap:
 
 e2e-baseline:
 	python3 scripts/run_e2e_baseline.py --profile $(PROFILE)
+
+e2e-ims:
+	python3 scripts/run_e2e_ims.py
 
 verify-phase3:
 	python3 scripts/run_phase3_stage1.py
@@ -204,8 +210,14 @@ run-du:
 run-ue:
 	docker exec -it duranta-ue duranta-dev run
 
+run-ue-ims:
+	docker exec -it -e UE_CONFIG=/configs/ue_zmq_broker_ims.conf duranta-ue duranta-dev run
+
 logs-core:
-	$(COMPOSE) logs -f aether-amf aether-smf aether-upf-pfcp aether-upf-bess aether-simapp
+	$(COMPOSE) logs -f aether-amf aether-smf aether-af aether-upf-pfcp aether-upf-bess aether-simapp
+
+logs-ims:
+	$(COMPOSE) logs -f ims-pcscf ims-icscf ims-scscf ims-pyhss ims-rtpengine ims-smsc aether-af
 
 ping-test:
 	docker exec $(DOCKER_TTY) duranta-ue bash -lc "ip -4 addr show oaitun_ue1 && ping -I oaitun_ue1 -c 5 10.53.20.2"
@@ -215,6 +227,9 @@ shell-core:
 
 shell-upf:
 	docker exec -it aether-upf-bess bash
+
+shell-ims:
+	docker exec -it ims-pcscf bash
 
 shell-cu-cp:
 	docker exec -it ocudu-cu-cp bash
