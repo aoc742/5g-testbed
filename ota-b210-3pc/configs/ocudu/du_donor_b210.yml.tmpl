@@ -47,10 +47,12 @@ ru_sdr:
   tx_gain: __DONOR_TX_GAIN__
   rx_gain: __DONOR_RX_GAIN__
   time_alignment_calibration: __DONOR_TIME_ALIGNMENT_CAL__
+  amplitude_control:
+    tx_gain_backoff: __DU_TX_GAIN_BACKOFF__
 
 expert_phy:
-  pusch_channel_estimator_td_strategy: average
-  pusch_channel_estimator_cfo_compensation: true
+  pusch_channel_estimator_td_strategy: __PUSCH_CE_TD_STRATEGY__
+  pusch_channel_estimator_cfo_compensation: __PUSCH_CE_CFO_COMP__
 
 cell_cfg:
   dl_arfcn: __DONOR_DL_ARFCN__
@@ -67,11 +69,22 @@ cell_cfg:
   prach:
     prach_config_index: 159
   pdsch:
-    mcs_table: qam64
+    mcs_table: __MCS_TABLE__
     max_ue_mcs: __MAX_DL_MCS__
+    dmrs_additional_position: 2
+    rv_sequence: [0, 2, 3, 1]
+    olla_target_bler: 0.1
+    olla_cqi_inc_step: 0.05
+    olla_max_cqi_offset: 8.0
   pusch:
-    mcs_table: qam64
+    mcs_table: __MCS_TABLE__
     max_ue_mcs: __MAX_UL_MCS__
+    dmrs_additional_position: 2
+    rv_sequence: [0, 2, 3, 1]
+    enable_transform_precoding: __PUSCH_TRANSFORM_PRECODING__
+    olla_target_bler: 0.1
+    olla_snr_inc_step: 0.05
+    olla_max_snr_offset: 20.0
   slicing:
     - sst: __SST__
   iab:
