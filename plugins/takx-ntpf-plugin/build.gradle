@@ -1,0 +1,96 @@
+plugins {
+    id 'java'
+}
+
+group = 'org.ocudu.takx'
+version = project.findProperty('pluginVersion') ?: '1.0.0'
+
+def useStubs = (project.findProperty('usePlatformStubs') ?: 'true').toString().toBoolean()
+def takxVersion = project.findProperty('takxPlatformVersion') ?: '5.8.1'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+repositories {
+    mavenCentral()
+    if (!useStubs) {
+        def takArtifactoryUrl = System.getenv('TAK_ARTIFACTORY_URL') ?: project.findProperty('takArtifactoryUrl')
+        if (takArtifactoryUrl) {
+            maven {
+                url = uri(takArtifactoryUrl)
+                credentials {
+                    username = System.getenv('TAK_ARTIFACTORY_USER') ?: project.findProperty('takArtifactoryUser')
+                    password = System.getenv('TAK_ARTIFACTORY_PASSWORD') ?: project.findProperty('takArtifactoryPassword')
+                }
+            }
+        }
+        mavenLocal()
+    }
+}
+
+sourceSets {
+    if (useStubs) {
+        platformStubs {
+            java {
+                srcDir 'src/stubs/java'
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation 'com.google.code.gson:gson:2.11.0'
+    implementation 'org.slf4j:slf4j-api:2.0.16'
+
+    if (useStubs) {
+        compileOnly sourceSets.platformStubs.output
+        testImplementation sourceSets.platformStubs.output
+    } else {
+        compileOnly "gov.takx:platform:${takxVersion}"
+        compileOnly 'jakarta.enterprise:jakarta.enterprise.cdi-api:4.0.1'
+        compileOnly 'jakarta.inject:jakarta.inject-api:2.0.1'
+        compileOnly 'jakarta.annotation:jakarta.annotation-api:2.1.1'
+    }
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testRuntimeOnly 'org.slf4j:slf4j-simple:2.0.16'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 17
+}
+
+test {
+    useJUnitPlatform()
+    systemProperty 'java.awt.headless', 'true'
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat = 'full'
+    }
+}
+
+jar {
+    archiveBaseName.set('takx-ntpf-plugin')
+    manifest {
+        attributes(
+            'Implementation-Title': 'TAKX 5G NTPF Topology & Position Plugin',
+            'Implementation-Version': project.version,
+            'Implementation-Vendor': 'OCUDU-Duranta-5G',
+            'TAKX-Plugin-Family': 'ntpf',
+            'TAKX-Plugin-Type': '5g-topology',
+            'TAKX-Platform-Version': takxVersion
+        )
+    }
+}
+
+tasks.register('install', Copy) {
+    group = 'distribution'
+    description = 'Copies the compiled plugin JAR to the TAKX plugin installation directory.'
+    dependsOn tasks.named('jar')
+    from tasks.named('jar').map { it.archiveFile }
+    into(System.getenv('ORG_GRADLE_PROJECT_pluginInstallDir') ?: "${projectDir}/build/install/plugins")
+}

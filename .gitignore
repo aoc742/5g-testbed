@@ -13,3 +13,7 @@ pcaps/
 __pycache__/
 .pytest_cache/
 *.egg-info/
+
+# Gradle / Java build outputs
+.gradle/
+plugins/takx-ntpf-plugin/build/

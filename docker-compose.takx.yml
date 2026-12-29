@@ -1,0 +1,46 @@
+name: ocudu-duranta-5g
+
+# Companion TAK / TAKX Cursor-on-Target (CoT 2.0) Gateway Overlay
+# Streams live 5G topology & positions from NTPF (10.53.1.8:8085) into TAKX / ATAK / TAK Server.
+#
+# Usage:
+#   docker compose -f docker-compose.ntpf.yml -f docker-compose.takx.yml up -d --build
+#
+# Transport modes (set via .env or shell):
+#   TAK_TRANSPORT_MODE=udp-multicast  TAK_HOST=239.2.3.1        TAK_PORT=6969
+#   TAK_TRANSPORT_MODE=udp-unicast    TAK_HOST=<takx-pc-ip>     TAK_PORT=4242
+#   TAK_TRANSPORT_MODE=tcp            TAK_HOST=<tak-server-ip>  TAK_PORT=8087
+
+services:
+  ntpf-tak-bridge:
+    build:
+      context: .
+      dockerfile: docker/ntpf-tak-bridge/Dockerfile
+    image: ocudu-ntpf-tak-bridge:ubuntu24.04
+    container_name: ntpf-tak-bridge
+    hostname: ntpf-tak-bridge
+    restart: unless-stopped
+    depends_on:
+      ntpf:
+        condition: service_healthy
+    environment:
+      NTPF_URL: ${NTPF_URL:-http://10.53.1.8:8085}
+      TAK_AF_ID: ${TAK_AF_ID:-takx-cot-bridge}
+      TAK_TRANSPORT_MODE: ${TAK_TRANSPORT_MODE:-udp-unicast}
+      TAK_HOST: ${TAK_HOST:-host.docker.internal}
+      TAK_PORT: ${TAK_PORT:-4242}
+      TAK_POLL_INTERVAL_S: ${TAK_POLL_INTERVAL_S:-2.0}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.9
+
+networks:
+  ran_net:
+    name: ocudu_ran_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.53.1.0/24
+          gateway: 10.53.1.1

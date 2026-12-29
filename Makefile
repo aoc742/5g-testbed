@@ -6,6 +6,7 @@ COMPOSE := docker compose
         test-ocudu test-duranta test-broker test-all verify-traceability sync-traceability verify-pcap e2e-baseline \
         verify-phase3 verify-phase4 verify-phase5 phase6-2hop verify-phase6 phase7-tdd phase7-miab verify-phase7 phase8-nrdc verify-phase8 verify-ota-hil phase9-ota-sec verify-phase9 status-all commit-phase push-all \
         ntpf-image ntpf-up ntpf-down ntpf-logs ntpf-test ntpf-local \
+        takx-plugin-test takx-plugin-build takx-bridge-up takx-bridge-down takx-bridge-test \
         run-cu-cp run-cu-up run-du run-ue \
         logs-core ping-test \
         shell-core shell-cu-cp shell-cu-up shell-du shell-ue
@@ -252,4 +253,25 @@ ntpf-local:
 		PYTHONPATH=services/ntpf services/ntpf/.venv/bin/python -m ntpf.main; \
 	else \
 		PYTHONPATH=services/ntpf python3 -m ntpf.main; \
+	fi
+
+# --- TAKX 5.8.1 Plugin & Companion CoT Gateway ---
+takx-plugin-test:
+	docker run --rm -v $(CURDIR)/plugins/takx-ntpf-plugin:/workspace -w /workspace gradle:8.10-jdk17 \
+		gradle test jar -PusePlatformStubs=true --no-daemon
+
+takx-plugin-build:
+	cd plugins/takx-ntpf-plugin && gradle clean build install -PusePlatformStubs=false
+
+takx-bridge-up:
+	$(COMPOSE) -f docker-compose.ntpf.yml -f docker-compose.takx.yml up -d --build
+
+takx-bridge-down:
+	$(COMPOSE) -f docker-compose.takx.yml down
+
+takx-bridge-test:
+	@if [ -x services/ntpf/.venv/bin/pytest ]; then \
+		services/ntpf/.venv/bin/pytest -v services/ntpf-tak-bridge/tests; \
+	else \
+		python3 -m pytest -v services/ntpf-tak-bridge/tests; \
 	fi
