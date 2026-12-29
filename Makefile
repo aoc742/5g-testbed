@@ -6,7 +6,7 @@ COMPOSE := docker compose
         test-ocudu test-duranta test-broker test-all verify-traceability sync-traceability verify-pcap e2e-baseline \
         verify-phase3 verify-phase4 verify-phase5 phase6-2hop verify-phase6 phase7-tdd phase7-miab verify-phase7 phase8-nrdc verify-phase8 verify-ota-hil phase9-ota-sec verify-phase9 status-all commit-phase push-all \
         ntpf-image ntpf-up ntpf-down ntpf-logs ntpf-test ntpf-local \
-        takx-plugin-test takx-plugin-build takx-bridge-up takx-bridge-down takx-bridge-test \
+        takx-plugin-test takx-plugin-build tak-server-up tak-server-down tak-server-test ue-tak-route takx-bridge-up takx-bridge-down takx-bridge-test \
         run-cu-cp run-cu-up run-du run-ue \
         logs-core ping-test \
         shell-core shell-cu-cp shell-cu-up shell-du shell-ue
@@ -265,9 +265,24 @@ takx-plugin-build:
 
 takx-bridge-up:
 	$(COMPOSE) -f docker-compose.ntpf.yml -f docker-compose.takx.yml up -d --build
+	@echo "TAK Server portal: http://localhost:$${TAK_HTTP_PORT:-8080} | CoT TCP :8087 / TLS :8089 | UE N6 IP: 10.53.25.10"
+
+tak-server-up: takx-bridge-up
 
 takx-bridge-down:
 	$(COMPOSE) -f docker-compose.takx.yml down
+
+tak-server-down: takx-bridge-down
+
+tak-server-test:
+	@if [ -x services/ntpf/.venv/bin/pytest ]; then \
+		services/ntpf/.venv/bin/pytest -v services/tak-server/tests; \
+	else \
+		python3 -m pytest -v services/tak-server/tests; \
+	fi
+
+ue-tak-route:
+	bash scripts/setup-ue-tak-routing.sh
 
 takx-bridge-test:
 	@if [ -x services/ntpf/.venv/bin/pytest ]; then \

@@ -105,20 +105,48 @@ This compiles `takx-ntpf-plugin-1.0.0.jar` against `gov.takx:platform:5.8.1` (co
 
 ---
 
-## 4. Mode B: Zero-Compile Companion CoT Gateway (Instant TAKX / ATAK Feed)
+## 4. Containerized TAK Server & 5G UE End-to-End Connectivity
 
-If you want to view live 5G topology in TAKX, ATAK, WinTAK, or TAK Server immediately without compiling the Java plugin:
+A dedicated, standards-compliant **`tak-server`** container (`services/tak-server/tak_server.py`, `docker/tak-server/Dockerfile`) is included in `docker-compose.takx.yml` so **every UE on the 5G network (`10.45.0.0/16`)**, **TAKX on the host**, and **`ntpf-tak-bridge`** can connect to a single shared TAK Server.
 
-### Option 1: Docker Compose Overlay (Recommended)
+### 4.1 5G N6 Data-Plane Routing Architecture
+`tak-server` is dual-homed across two Docker networks so that UE traffic is **guaranteed to traverse the real 5G NR radio + IAB backhaul + UPF data plane (`oaitun_ue1` → `ogstun`)** instead of shortcutting across the container management bridge:
+
+| Endpoint | Network | Address & Ports | Who Connects |
+| :--- | :--- | :--- | :--- |
+| **5G UE Data Plane (N6)** | `ocudu_tak_dn_net` (`10.53.25.0/24`) | **`10.53.25.10:8087`** (TCP/UDP), **`:8089`** (TLS), **`:8080`** (HTTP), **`:8443`** (HTTPS) | **All 5G UEs** (`duranta-ue`, `access-ue-*`, OTA phones via `oaitun_ue1` → UPF `10.53.25.2`) |
+| **5GC / Bridge Plane** | `ocudu_ran_net` (`10.53.1.0/24`) | **`10.53.1.25:8087`** | `ntpf-tak-bridge` (`10.53.1.9`) streaming live NTPF 5G topology + reverse UE CoT → NTPF sync |
+| **Host Workstation** | Host Port Forward | **`localhost:8087`** (TCP/UDP), **`:8089`** (TLS), **`:8080`** (Portal/Marti), **`:8443`** (HTTPS) | **TAKX Desktop**, WinTAK, ATAK, web browser |
+
+### 4.2 Start TAK Server + NTPF CoT Bridge + UE Routing
 ```bash
-# Stream CoT 2.0 XML via UDP Unicast to your Windows host running TAKX (port 4242):
-TAK_TRANSPORT_MODE=udp-unicast TAK_HOST=host.docker.internal TAK_PORT=4242 make takx-bridge-up
+# 1. Start NTPF, TAK Server (tak-server), and the NTPF -> TAK CoT Bridge (ntpf-tak-bridge)
+make tak-server-up
 
-# Or stream to a TAK Server over TCP (port 8087):
-TAK_TRANSPORT_MODE=tcp TAK_HOST=192.168.1.50 TAK_PORT=8087 make takx-bridge-up
+# 2. Wire the 5G Core UPF (open5gs or aether-dn) and all running UE containers to 10.53.25.10 via oaitun_ue1
+make ue-tak-route
+
+# 3. Verify TAK Server portal & active CoT SA objects (should show NTPF 5G nodes immediately!)
+curl -s http://localhost:8080/healthz
+curl -s http://localhost:8080/Marti/api/cot/active | jq '.count'
 ```
 
-### Option 2: Run Locally on Host (UDP Multicast `239.2.3.1:6969`)
+### 4.3 Connecting Any 5G UE (Real ATAK Phone or Containerized Duranta UE)
+- **Physical Android/iOS UEs (OTA B210 / Commercial UE on 5G network):**
+  1. Open `http://10.53.25.10:8080/` from the UE over 5G (or download from host `http://localhost:8080/`).
+  2. Download and import **`5g-ue-tak-tls.zip`** (encrypted `10.53.25.10:8089:ssl` with auto-generated CA + client `.p12` certs) or **`5g-ue-tak-tcp.zip`** (`10.53.25.10:8087:tcp`).
+  3. As soon as the UE connects, `tak-server` immediately replays all active 5G topology CoT objects and all peer UEs, and automatically forwards the UE's own GNSS CoT position back into NTPF (`TAK_NTPF_SYNC_URL=http://10.53.1.8:8085`).
+- **Containerized Duranta UEs (`duranta-ue`, `access-ue-*`):**
+  ```bash
+  docker cp scripts/ue-tak-client.py duranta-ue:/tmp/ue-tak-client.py
+  docker exec -it duranta-ue python3 /tmp/ue-tak-client.py \
+    --server 10.53.25.10 --port 8087 --uid UE-001010123456780 --callsign 5G-UE-Alpha
+  ```
+- **Connecting Host TAKX to TAK Server:**
+  - Open `http://localhost:8080/` and download **`host-takx-tls.zip`** (`localhost:8089:ssl`), or add a TCP CoT connection to `localhost:8087` directly in TAKX.
+
+### 4.4 Standalone Companion CoT Gateway (Optional Direct Multicast/Unicast)
+If you want to send CoT directly without TAK Server (e.g. LAN UDP Multicast `239.2.3.1:6969`):
 ```bash
 services/ntpf/.venv/bin/python services/ntpf-tak-bridge/ntpf_tak_bridge.py \
   --ntpf-url http://127.0.0.1:8085 \
@@ -126,11 +154,6 @@ services/ntpf/.venv/bin/python services/ntpf-tak-bridge/ntpf_tak_bridge.py \
   --tak-host 239.2.3.1 \
   --tak-port 6969
 ```
-
-In **TAKX**, ensure a CoT input is enabled matching your chosen transport:
-- **UDP Multicast:** Default SA mesh input (`239.2.3.1:6969`) — works out of the box on the same LAN.
-- **UDP Unicast:** Add a UDP Listen input on port `4242` in TAKX **Connections → CoT**.
-- **TAK Server:** Connect TAKX to your TAK Server (`8087` TCP / `8089` SSL) and point `ntpf-tak-bridge` at the same server.
 
 ---
 
