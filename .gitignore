@@ -7,3 +7,9 @@ pcaps/
 
 # Local environment overrides
 .env
+
+# Python virtualenvs & caches
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/

@@ -5,6 +5,7 @@ COMPOSE := docker compose
         build-ocudu build-duranta build-all \
         test-ocudu test-duranta test-broker test-all verify-traceability sync-traceability verify-pcap e2e-baseline \
         verify-phase3 verify-phase4 verify-phase5 phase6-2hop verify-phase6 phase7-tdd phase7-miab verify-phase7 phase8-nrdc verify-phase8 verify-ota-hil phase9-ota-sec verify-phase9 status-all commit-phase push-all \
+        ntpf-image ntpf-up ntpf-down ntpf-logs ntpf-test ntpf-local \
         run-cu-cp run-cu-up run-du run-ue \
         logs-core ping-test \
         shell-core shell-cu-cp shell-cu-up shell-du shell-ue
@@ -224,3 +225,31 @@ shell-du:
 
 shell-ue:
 	docker exec -it duranta-ue bash
+
+# --- 5G Core Network Topology & Position Function (NTPF) ---
+ntpf-image:
+	$(COMPOSE) -f docker-compose.ntpf.yml build
+
+ntpf-up:
+	$(COMPOSE) -f docker-compose.ntpf.yml up -d --build
+	@echo "NTPF SBA + Visualization UI available at http://localhost:$${NTPF_HOST_PORT:-8085}"
+
+ntpf-down:
+	$(COMPOSE) -f docker-compose.ntpf.yml down
+
+ntpf-logs:
+	$(COMPOSE) -f docker-compose.ntpf.yml logs -f ntpf
+
+ntpf-test:
+	@if [ -x services/ntpf/.venv/bin/pytest ]; then \
+		PYTHONPATH=services/ntpf services/ntpf/.venv/bin/pytest -v services/ntpf/tests; \
+	else \
+		PYTHONPATH=services/ntpf python3 -m pytest -v services/ntpf/tests; \
+	fi
+
+ntpf-local:
+	@if [ -x services/ntpf/.venv/bin/python ]; then \
+		PYTHONPATH=services/ntpf services/ntpf/.venv/bin/python -m ntpf.main; \
+	else \
+		PYTHONPATH=services/ntpf python3 -m ntpf.main; \
+	fi

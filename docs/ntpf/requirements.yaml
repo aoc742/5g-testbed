@@ -1,0 +1,376 @@
+# 3GPP NTPF (Network Topology & Position Function) Requirements Traceability Registry
+# Schema aligned with workspace traceability conventions (docs/iab/requirements.yaml)
+# Allowed statuses: PLANNED, IN_PROGRESS, IMPLEMENTED, VERIFIED
+schema_version: 1
+specification: docs/ntpf/TS_NTPF_Architecture_and_SBI.md
+openapi_contract: docs/ntpf/openapi/Nntpf_TopologyPosition.yaml
+
+requirements:
+  # ============================================================================
+  # Architecture, NRF Registration & Lifecycle
+  # ============================================================================
+  - id: REQ-NTPF-ARCH-001
+    category: Architecture
+    spec_section: "§4.1, §4.3, §6.1"
+    standards_refs: ["3GPP TS 23.501", "3GPP TS 29.510"]
+    title: 5GC SBA NFProfile registration, periodic heartbeat, and graceful deregistration with NRF
+    description: >-
+      NTPF shall register a TS 29.510 NFProfile exposing nntpf-registry, nntpf-position, nntpf-topology,
+      and nntpf-events services with Open5GS NRF via HTTP/2 PUT, maintain periodic JSON-Patch heartbeats,
+      fall back cleanly to LMF-compatible nfType or STANDALONE mode when NRF rejects custom NF types or
+      is unreachable, and deregister via DELETE on shutdown.
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/nrf_client.py
+      - services/ntpf/ntpf/config.py
+      - services/ntpf/ntpf/app.py
+    test_files:
+      - services/ntpf/tests/test_ntpf_api.py
+
+  - id: REQ-NTPF-ARCH-002
+    category: Architecture
+    spec_section: "§5.3, §6.3"
+    standards_refs: ["3GPP TS 23.501", "3GPP TS 23.502"]
+    title: Deterministic TTL-based node staleness reaping lifecycle
+    description: >-
+      NTPF shall track last_seen and per-node ttl_seconds and automatically transition silent nodes
+      through ONLINE -> DEGRADED (>1x TTL) -> STALE (>2x TTL) -> OFFLINE (>3x TTL), updating incident
+      links and emitting NODE_STATE_CHANGED events, while heartbeats or fresh telemetry restore ONLINE.
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/store.py
+      - services/ntpf/ntpf/config.py
+      - services/ntpf/ntpf/models.py
+    test_files:
+      - services/ntpf/tests/test_store_and_geo.py
+      - services/ntpf/tests/test_ntpf_api.py
+
+  - id: REQ-NTPF-ARCH-003
+    category: Architecture
+    spec_section: "§4.3, §9.1"
+    standards_refs: ["3GPP TS 29.500"]
+    title: Dual-mode SQLite persistence and typed YAML/environment configuration
+    description: >-
+      NTPF shall load typed NF, NRF, SQLite storage, lifecycle, WGS-84 reference origin, collector,
+      and simulation settings from YAML with environment overrides, persisting snapshots/entities cleanly
+      across restarts in Docker Compose and local standalone profiles.
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/config.py
+      - services/ntpf/ntpf/store.py
+      - configs/ntpf/ntpf.yaml
+    test_files:
+      - services/ntpf/tests/test_store_and_geo.py
+
+  # ============================================================================
+  # Unified Spatial & Topological Information Model
+  # ============================================================================
+  - id: REQ-NTPF-MOD-001
+    category: InformationModel
+    spec_section: "§5.2, §5.3"
+    standards_refs: ["3GPP TS 23.501", "3GPP TS 38.401", "3GPP TS 38.340"]
+    title: Unified multi-layer Platform and 17-type NetworkNode registry
+    description: >-
+      NTPF shall model physical hosting Platforms (7 PlatformTypes) and 17 NetworkNode types partitioned
+      across 5 architectural layers (CORE, CU, DU, RU, UE), capturing PLMN, TAC, gNB ID, gNB-DU ID,
+      10-bit BAP Address, SUPI, IP addresses, serving cell, and 3D kinematics.
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/models.py
+      - services/ntpf/ntpf/store.py
+      - services/ntpf/ntpf/app.py
+    test_files:
+      - services/ntpf/tests/test_store_and_geo.py
+      - services/ntpf/tests/test_ntpf_api.py
+
+  - id: REQ-NTPF-MOD-002
+    category: InformationModel
+    spec_section: "§5.4, §5.5"
+    standards_refs: ["3GPP TS 38.401", "3GPP TS 38.473", "O-RAN.WG10.O1"]
+    title: NR Cell sector geometry and 14-type multi-plane TopologyLink model
+    description: >-
+      NTPF shall model NR cells (NR-CGI, PCI, TAC, ARFCN, band, bandwidth, SCS, sector geometry, IAB and
+      Rel-18 mIAB capability flags) and 14 TopologyLink interface types (SBI, N2, N3, N4, XN_C, XN_U, E1,
+      F1_C, F1_U, O_FH, UU_ACCESS, UU_BH_MCG, UU_BH_SCG, COLOCATED_IPC) across 6 logical planes.
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/models.py
+      - services/ntpf/ntpf/store.py
+      - services/ntpf/ntpf/app.py
+    test_files:
+      - services/ntpf/tests/test_ntpf_api.py
+
+  - id: REQ-NTPF-MOD-003
+    category: InformationModel
+    spec_section: "§5.6"
+    standards_refs: ["3GPP TS 38.340", "3GPP TS 38.401"]
+    title: Rel-16/17/18 IAB, NR-DC dual-parent, and Rel-18 mIAB inter-donor route model
+    description: >-
+      NTPF shall represent BAP routes with 20-bit BAP Routing ID (10-bit destination address + 10-bit
+      Path ID), ordered hop chains, MCG_PRIMARY/SCG_SECONDARY/BACKUP roles, DSCP/TNL mappings, and
+      explicit F1-terminating vs. Non-F1-terminating Donor CU bindings for Rel-18 mIAB migration.
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/models.py
+      - services/ntpf/ntpf/store.py
+      - services/ntpf/ntpf/app.py
+    test_files:
+      - services/ntpf/tests/test_ntpf_api.py
+
+  # ============================================================================
+  # Positioning, Multi-Source Fusion, LMF Interworking & Geofencing
+  # ============================================================================
+  - id: REQ-NTPF-POS-001
+    category: Positioning
+    spec_section: "§5.1, §6.2"
+    standards_refs: ["NGA.STND.0036", "3GPP TS 23.032"]
+    title: WGS-84 geodesy, ECEF/ENU local tangent-plane transforms, and kinematic extrapolation
+    description: >-
+      NTPF shall enrich every ingested WGS-84 position with local ENU (enu_e_m, enu_n_m, enu_u_m)
+      coordinates relative to reference_origin, compute exact 3D ECEF slant range, 2D Haversine distance,
+      forward azimuth bearing, and dead-reckoning kinematic extrapolation.
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/geo.py
+      - services/ntpf/ntpf/models.py
+    test_files:
+      - services/ntpf/tests/test_store_and_geo.py
+
+  - id: REQ-NTPF-POS-002
+    category: Positioning
+    spec_section: "§5.1.4, §6.2, §6.7"
+    standards_refs: ["3GPP TS 23.032"]
+    title: 10-tier multi-source position fusion, platform kinematic inheritance, and GNSS-denied fallback
+    description: >-
+      NTPF shall fuse position reports using the 10-tier PositionFixSource priority hierarchy
+      (RTK_GNSS > INS > GNSS > LMF_NRPPA > LMF_LPP > RF_RANGING > DEAD_RECKONING > STATIC > SIMULATED > UNKNOWN),
+      propagate platform kinematic updates to all co-hosted nodes, and unlock lower-priority RF_RANGING /
+      DEAD_RECKONING fallback once higher-priority GNSS fixes exceed position_stale_after_s.
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/models.py
+      - services/ntpf/ntpf/store.py
+      - services/ntpf/ntpf/geo.py
+    test_files:
+      - services/ntpf/tests/test_store_and_geo.py
+      - services/ntpf/tests/test_ntpf_api.py
+
+  - id: REQ-NTPF-POS-003
+    category: Positioning
+    spec_section: "§6.4, §7.2"
+    standards_refs: ["3GPP TS 23.273", "3GPP TS 29.572", "3GPP TS 38.455", "3GPP TS 23.032"]
+    title: 3GPP TS 29.572 Nlmf_Location GAD report ingestion and serving-cell correlation
+    description: >-
+      NTPF shall accept TS 29.572 LocationData payloads via POST /nntpf-position/v1/lmf-reports,
+      translate GAD shapes and uncertainty into GeoPosition/PositionUncertainty, map positioning modes
+      to LMF_NRPPA or LMF_LPP provenance, resolve SUPI/node_id, and correlate serving_nr_cgi.
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/models.py
+      - services/ntpf/ntpf/store.py
+      - services/ntpf/ntpf/app.py
+    test_files:
+      - services/ntpf/tests/test_ntpf_api.py
+
+  - id: REQ-NTPF-POS-004
+    category: Positioning
+    spec_section: "§5.7, §6.2, §7.2"
+    standards_refs: ["3GPP TS 23.273"]
+    title: Bounded kinematic trajectory history and circular GeofenceZone enter/exit alerting
+    description: >-
+      NTPF shall maintain a bounded per-node PositionHistoryPoint trail queryable via
+      GET /nntpf-position/v1/nodes/{node_id}/history and continuously evaluate circular GeofenceZones
+      (COVERAGE_AOI, RESTRICTED, HANDOVER_TRIGGER, MISSION_BOX), emitting GEOFENCE_ENTER and GEOFENCE_EXIT events.
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/store.py
+      - services/ntpf/ntpf/app.py
+      - services/ntpf/ntpf/geo.py
+    test_files:
+      - services/ntpf/tests/test_store_and_geo.py
+      - services/ntpf/tests/test_ntpf_api.py
+
+  # ============================================================================
+  # Topology Graph Queries, Path Tracing & Closed-Loop RF Broker Sync
+  # ============================================================================
+  - id: REQ-NTPF-TOP-001
+    category: TopologyQuery
+    spec_section: "§6.5, §7.3"
+    standards_refs: ["3GPP TS 38.401", "3GPP TS 38.340"]
+    title: Atomic revisioned TopologySnapshot, cell subgraphs, and IAB route subgraphs
+    description: >-
+      NTPF shall serve monotonically revisioned TopologySnapshots (/nntpf-topology/v1/snapshot) and
+      focused subgraphs by NR cell (/by-cell/{cell_id}) and by BAP route (/by-iab-route/{route_id}).
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/store.py
+      - services/ntpf/ntpf/app.py
+    test_files:
+      - services/ntpf/tests/test_ntpf_api.py
+
+  - id: REQ-NTPF-TOP-002
+    category: TopologyQuery
+    spec_section: "§6.5, §7.3"
+    standards_refs: ["3GPP TS 23.501", "3GPP TS 38.401"]
+    title: End-to-end UE-to-UPF path tracing and spatial proximity radius queries
+    description: >-
+      NTPF shall compute shortest active paths (/nntpf-topology/v1/path/{node_id}) across multi-hop
+      RF, F1, E1, and N3 links returning ordered hops, traversed cells/IAB routes, total 3D distance,
+      and estimated latency, and support distance-sorted spatial proximity queries (/proximity).
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/store.py
+      - services/ntpf/ntpf/geo.py
+      - services/ntpf/ntpf/app.py
+    test_files:
+      - services/ntpf/tests/test_store_and_geo.py
+      - services/ntpf/tests/test_ntpf_api.py
+
+  - id: REQ-NTPF-TOP-003
+    category: TopologyQuery
+    spec_section: "§6.6, §7.3"
+    standards_refs: ["3GPP TR 38.901"]
+    title: Closed-loop TR 38.901 propagation modeling and ZMQ Virtual RF Broker synchronization
+    description: >-
+      NTPF shall compute 3GPP TR 38.901 UMi-Street Canyon LOS path loss, estimated Band n78 SS-RSRP,
+      relative attenuation delta, and 23.04 Msps sample-accurate propagation delay, and push live
+      set_bidir commands to zmq-rf-broker (10.53.1.15:5555) via POST /nntpf-topology/v1/sync-rf-broker.
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/geo.py
+      - services/ntpf/ntpf/collectors/zmq_broker_collector.py
+      - services/ntpf/ntpf/app.py
+    test_files:
+      - services/ntpf/tests/test_store_and_geo.py
+      - services/ntpf/tests/test_ntpf_api.py
+
+  # ============================================================================
+  # Event Exposure (Webhooks, SSE, WebSocket)
+  # ============================================================================
+  - id: REQ-NTPF-EVT-001
+    category: EventExposure
+    spec_section: "§5.7, §7.4"
+    standards_refs: ["3GPP TS 23.502", "3GPP TS 29.500"]
+    title: Filtered webhook event subscriptions and ring-buffer event history
+    description: >-
+      NTPF shall allow consumers to subscribe to filtered TopologyEvents (by event_types, node_filter,
+      and layer_filter) via HTTP(S) webhooks (/nntpf-events/v1/subscriptions) and query bounded event
+      history (/nntpf-events/v1/history) with revision cursors.
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/events.py
+      - services/ntpf/ntpf/store.py
+      - services/ntpf/ntpf/app.py
+    test_files:
+      - services/ntpf/tests/test_ntpf_api.py
+
+  - id: REQ-NTPF-EVT-002
+    category: EventExposure
+    spec_section: "§4.2, §7.4"
+    standards_refs: ["3GPP TS 29.500"]
+    title: Real-time WebSocket and Server-Sent Events (SSE) live topology push
+    description: >-
+      NTPF shall stream an initial SNAPSHOT event followed by incremental TopologyEvent deltas over
+      WebSocket (/nntpf-events/v1/stream) and Server-Sent Events (/nntpf-events/v1/sse) with non-blocking
+      fan-out across concurrent clients.
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/events.py
+      - services/ntpf/ntpf/app.py
+    test_files:
+      - services/ntpf/tests/test_ntpf_api.py
+
+  # ============================================================================
+  # Southbound Collectors & Built-in Kinematic Mobility Simulator
+  # ============================================================================
+  - id: REQ-NTPF-COL-001
+    category: Collectors
+    spec_section: "§4.1, §4.3"
+    standards_refs: ["3GPP TS 38.473", "O-RAN.WG10.O1", "O-RAN.WG3.E2AP"]
+    title: Modular southbound collectors for Open5GS, OCUDU, Duranta UE, and ZMQ RF Broker
+    description: >-
+      NTPF shall run pluggable asynchronous collectors ingesting Open5GS AMF Prometheus metrics and NRF
+      state, OCUDU CU-CP/CU-UP/DU configs and logs, Duranta UE/MT configs and logs, and zmq-rf-broker
+      matrix status without disrupting live RAN packet flows.
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/collectors/manager.py
+      - services/ntpf/ntpf/collectors/open5gs_collector.py
+      - services/ntpf/ntpf/collectors/ocudu_collector.py
+      - services/ntpf/ntpf/collectors/duranta_collector.py
+      - services/ntpf/ntpf/collectors/zmq_broker_collector.py
+    test_files:
+      - services/ntpf/tests/test_ntpf_api.py
+
+  - id: REQ-NTPF-SIM-001
+    category: Simulation
+    spec_section: "§7.5"
+    standards_refs: ["3GPP TS 38.401", "3GPP TS 38.340"]
+    title: Built-in multi-layer 5G / IAB / Rel-18 mIAB mobility scenarios and fault injection
+    description: >-
+      NTPF shall provide switchable mobility scenarios (including multi-hop IAB convoy, Rel-18 mIAB
+      inter-donor UAV migration, and NR-DC dual-parent topologies), playback controls (start, pause,
+      step, reset, speed), and interactive fault/handover/GNSS-denied triggers via /nntpf-ops/v1.
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/simulator.py
+      - services/ntpf/ntpf/app.py
+    test_files:
+      - services/ntpf/tests/test_ntpf_api.py
+
+  # ============================================================================
+  # Operations, Observability & Security Contract
+  # ============================================================================
+  - id: REQ-NTPF-OPS-001
+    category: Operations
+    spec_section: "§7.5, §8, §9"
+    standards_refs: ["3GPP TS 29.500", "3GPP TS 33.501"]
+    title: Health/readiness probes, Prometheus metrics exposition, and SBI security profile
+    description: >-
+      NTPF shall expose /healthz, /readyz, /metrics (Prometheus text format), and /nntpf-ops/v1/status,
+      and document OAuth2 Nnrf_AccessToken RBAC scopes and mTLS security profiles in the OpenAPI contract.
+    status: IMPLEMENTED
+    implementation_files:
+      - services/ntpf/ntpf/app.py
+      - docs/ntpf/openapi/Nntpf_TopologyPosition.yaml
+    test_files:
+      - services/ntpf/tests/test_ntpf_api.py
+
+  # ============================================================================
+  # NTPF Command Center UI
+  # ============================================================================
+  - id: REQ-NTPF-UI-001
+    category: UI
+    spec_section: "§4.1, §9.1"
+    standards_refs: ["3GPP TS 38.401"]
+    title: Live Geospatial Map Canvas with mobile platforms, cell sectors, RF links, trails, and geofences
+    description: >-
+      The embedded NTPF Command Center UI shall render live WGS-84/ENU node and platform positions,
+      directional NR cell sector wedges, color-coded interface links, historical kinematic trails,
+      and circular geofence overlays updated in real time over WebSocket (/nntpf-events/v1/stream).
+    status: IMPLEMENTED
+    implementation_files:
+      - web/ntpf-ui/index.html
+      - web/ntpf-ui/styles.css
+      - web/ntpf-ui/mapCanvas.js
+      - web/ntpf-ui/app.js
+    test_files:
+      - services/ntpf/tests/test_ntpf_api.py
+
+  - id: REQ-NTPF-UI-002
+    category: UI
+    spec_section: "§4.1, §6.5, §7.5"
+    standards_refs: ["3GPP TS 38.340", "3GPP TS 38.401"]
+    title: Multi-layer Logical Topology Graph, UE-to-UPF Path Tracer, and Interactive Ops Console
+    description: >-
+      The NTPF Command Center UI shall provide a 5-layer logical topology canvas (CORE/CU/DU/RU/UE),
+      interactive node/cell/IAB-route inspector, one-click UE-to-UPF path highlighting, scenario switcher,
+      simulation playback controls, fault/handover injectors, and live event ticker.
+    status: IMPLEMENTED
+    implementation_files:
+      - web/ntpf-ui/index.html
+      - web/ntpf-ui/styles.css
+      - web/ntpf-ui/graphCanvas.js
+      - web/ntpf-ui/app.js
+    test_files:
+      - services/ntpf/tests/test_ntpf_api.py

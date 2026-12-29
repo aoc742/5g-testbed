@@ -1,0 +1,2245 @@
+openapi: 3.1.0
+info:
+  title: 3GPP Nntpf — Network Topology & Position Function (NTPF) Service-Based Interface
+  version: 1.0.0
+  summary: Unified spatial and multi-layer topological digital twin API for mobile 5GC, split RAN, IAB, and Rel-18 mIAB networks.
+  description: |
+    Stage 3 OpenAPI 3.1.0 contract for the proposed 3GPP 5G Core **Network Topology & Position Function (NTPF)**
+    (`TS-NTPF-001`, implementation `ocudu-ntpf` v0.1.0).
+
+    NTPF exposes five logical Service-Based Interfaces on a single HTTP/2 + WebSocket listener (`10.53.1.8:8085`
+    on `ocudu_ran_net`):
+    - **Nntpf_NodeRegistry** (`/nntpf-registry/v1`): Platforms, 17-type multi-layer NetworkNodes, NR Cells, 14-type TopologyLinks, and BAP IabRoutes.
+    - **Nntpf_PositionIngestion** (`/nntpf-position/v1`): Multi-source kinematic reports, batch ingestion, 3GPP TS 29.572 LMF `Nlmf_Location` interworking, trajectory history, and GeofenceZones.
+    - **Nntpf_TopologyQuery** (`/nntpf-topology/v1`): Full snapshots, cell and IAB-route subgraphs, UE-to-UPF path tracing, spatial proximity search, and closed-loop ZMQ Virtual RF Broker sync.
+    - **Nntpf_EventExposure** (`/nntpf-events/v1`): Webhook subscriptions, event ring-buffer history, Server-Sent Events (`/sse`), and full-duplex WebSocket stream (`ws://<host>:8085/nntpf-events/v1/stream`).
+    - **Nntpf_Ops** (`/nntpf-ops/v1`): Runtime status, built-in mobility scenarios, kinematic simulation controls, and interactive fault/handover injection.
+  contact:
+    name: OCUDU + Duranta 5G Workspace Engineering
+  license:
+    name: BSD-3-Clause
+servers:
+  - url: http://10.53.1.8:8085
+    description: Docker Compose 5GC SBI network (ocudu_ran_net)
+  - url: http://127.0.0.1:8085
+    description: Local standalone development server (make ntpf-local)
+tags:
+  - name: Nntpf_NodeRegistry
+    description: Registration, update, heartbeat, and deregistration of platforms, network nodes, cells, links, and IAB routes.
+  - name: Nntpf_PositionIngestion
+    description: Priority-fused 3D kinematic telemetry, TS 29.572 LMF location ingestion, trajectory history, and geofencing.
+  - name: Nntpf_TopologyQuery
+    description: Atomic topology snapshots, cell/route subgraphs, end-to-end path tracing, spatial proximity, and ZMQ RF broker synchronization.
+  - name: Nntpf_EventExposure
+    description: Real-time topology and position event delivery via webhooks, SSE (`/nntpf-events/v1/sse`), and WebSocket (`ws://<host>:8085/nntpf-events/v1/stream`).
+  - name: Nntpf_Ops
+    description: Operational status, scenario management, kinematic simulator playback, and interactive mobility/fault triggers.
+  - name: Operations
+    description: Kubernetes/Docker liveness, readiness, and Prometheus telemetry endpoints.
+
+x-websocket-endpoints:
+  - path: /nntpf-events/v1/stream
+    protocol: ws
+    description: |
+      Full-duplex WebSocket event stream. Immediately upon connection, NTPF transmits a `SNAPSHOT`
+      `TopologyEvent` containing the current `TopologySnapshot` payload, followed by real-time incremental
+      `TopologyEvent` frames (`NODE_UPSERT`, `POSITION_UPDATED`, `LINK_STATE_CHANGED`, `IAB_ROUTE_UPDATED`,
+      `HANDOVER_EVENT`, `GEOFENCE_ENTER`, `GEOFENCE_EXIT`, etc.). Clients may send `{"type": "ping"}`
+      keepalive frames and receive `{"type": "pong"}`.
+
+paths:
+  # ============================================================================
+  # Nntpf_NodeRegistry (/nntpf-registry/v1)
+  # ============================================================================
+  /nntpf-registry/v1/platforms:
+    get:
+      tags: [Nntpf_NodeRegistry]
+      operationId: listPlatforms
+      summary: List all registered physical platforms
+      responses:
+        '200':
+          description: List of platforms
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Platform'
+    post:
+      tags: [Nntpf_NodeRegistry]
+      operationId: upsertPlatform
+      summary: Register or update a physical platform
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Platform'
+      responses:
+        '200':
+          description: Platform registered or updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Platform'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /nntpf-registry/v1/platforms/{platform_id}:
+    parameters:
+      - name: platform_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Nntpf_NodeRegistry]
+      operationId: getPlatform
+      summary: Retrieve a physical platform by ID
+      responses:
+        '200':
+          description: Platform details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Platform'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Nntpf_NodeRegistry]
+      operationId: putPlatform
+      summary: Create or replace a physical platform by ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Platform'
+      responses:
+        '200':
+          description: Platform updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Platform'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags: [Nntpf_NodeRegistry]
+      operationId: deletePlatform
+      summary: Delete a physical platform
+      responses:
+        '200':
+          description: Platform deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteResult'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /nntpf-registry/v1/nodes:
+    get:
+      tags: [Nntpf_NodeRegistry]
+      operationId: listNodes
+      summary: List registered 5G network nodes with optional filtering
+      parameters:
+        - name: layer
+          in: query
+          schema:
+            $ref: '#/components/schemas/NodeLayer'
+        - name: node_type
+          in: query
+          schema:
+            $ref: '#/components/schemas/NodeType'
+        - name: state
+          in: query
+          schema:
+            $ref: '#/components/schemas/NodeState'
+        - name: platform_id
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Matching network nodes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NetworkNode'
+    post:
+      tags: [Nntpf_NodeRegistry]
+      operationId: upsertNode
+      summary: Register or update a 5G network node
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NetworkNode'
+      responses:
+        '200':
+          description: Node registered or updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NetworkNode'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /nntpf-registry/v1/nodes/{node_id}:
+    parameters:
+      - name: node_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Nntpf_NodeRegistry]
+      operationId: getNode
+      summary: Retrieve a network node by ID
+      responses:
+        '200':
+          description: Network node details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NetworkNode'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Nntpf_NodeRegistry]
+      operationId: putNode
+      summary: Create or replace a network node by ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NetworkNode'
+      responses:
+        '200':
+          description: Node updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NetworkNode'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags: [Nntpf_NodeRegistry]
+      operationId: deleteNode
+      summary: Deregister a network node and remove its incident links
+      responses:
+        '200':
+          description: Node deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteResult'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /nntpf-registry/v1/nodes/{node_id}/heartbeat:
+    parameters:
+      - name: node_id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Nntpf_NodeRegistry]
+      operationId: heartbeatNode
+      summary: Refresh a network node's TTL and operational state
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NodeHeartbeatRequest'
+      responses:
+        '200':
+          description: Updated node with refreshed last_seen timestamp
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NetworkNode'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /nntpf-registry/v1/cells:
+    get:
+      tags: [Nntpf_NodeRegistry]
+      operationId: listCells
+      summary: List all registered NR cells
+      responses:
+        '200':
+          description: List of NR cells
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CellInfo'
+    post:
+      tags: [Nntpf_NodeRegistry]
+      operationId: upsertCell
+      summary: Register or update an NR cell
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CellInfo'
+      responses:
+        '200':
+          description: Cell registered or updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CellInfo'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /nntpf-registry/v1/cells/{cell_id}:
+    parameters:
+      - name: cell_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Nntpf_NodeRegistry]
+      operationId: getCell
+      summary: Retrieve an NR cell by ID
+      responses:
+        '200':
+          description: Cell details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CellInfo'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Nntpf_NodeRegistry]
+      operationId: putCell
+      summary: Create or replace an NR cell by ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CellInfo'
+      responses:
+        '200':
+          description: Cell updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CellInfo'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags: [Nntpf_NodeRegistry]
+      operationId: deleteCell
+      summary: Remove an NR cell
+      responses:
+        '200':
+          description: Cell deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteResult'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /nntpf-registry/v1/links:
+    get:
+      tags: [Nntpf_NodeRegistry]
+      operationId: listLinks
+      summary: List topology links with optional interface, plane, state, or endpoint filters
+      parameters:
+        - name: interface_type
+          in: query
+          schema:
+            $ref: '#/components/schemas/InterfaceType'
+        - name: plane
+          in: query
+          schema:
+            $ref: '#/components/schemas/LinkPlane'
+        - name: state
+          in: query
+          schema:
+            $ref: '#/components/schemas/LinkState'
+        - name: node_id
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of topology links
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TopologyLink'
+    post:
+      tags: [Nntpf_NodeRegistry]
+      operationId: upsertLink
+      summary: Register or update a topology link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopologyLink'
+      responses:
+        '200':
+          description: Link registered or updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopologyLink'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /nntpf-registry/v1/links/{link_id}:
+    parameters:
+      - name: link_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Nntpf_NodeRegistry]
+      operationId: getLink
+      summary: Retrieve a topology link by ID
+      responses:
+        '200':
+          description: Topology link details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopologyLink'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Nntpf_NodeRegistry]
+      operationId: putLink
+      summary: Create or replace a topology link by ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopologyLink'
+      responses:
+        '200':
+          description: Link updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopologyLink'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags: [Nntpf_NodeRegistry]
+      operationId: deleteLink
+      summary: Delete a topology link
+      responses:
+        '200':
+          description: Link deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteResult'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /nntpf-registry/v1/iab-routes:
+    get:
+      tags: [Nntpf_NodeRegistry]
+      operationId: listIabRoutes
+      summary: List registered TS 38.340 BAP IAB / mIAB routes
+      responses:
+        '200':
+          description: List of IAB routes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/IabRoute'
+    post:
+      tags: [Nntpf_NodeRegistry]
+      operationId: upsertIabRoute
+      summary: Register or update a BAP IAB / mIAB route
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IabRoute'
+      responses:
+        '200':
+          description: Route registered or updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IabRoute'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /nntpf-registry/v1/iab-routes/{route_id}:
+    parameters:
+      - name: route_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Nntpf_NodeRegistry]
+      operationId: getIabRoute
+      summary: Retrieve an IAB route by ID
+      responses:
+        '200':
+          description: IAB route details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IabRoute'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Nntpf_NodeRegistry]
+      operationId: putIabRoute
+      summary: Create or replace an IAB route by ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IabRoute'
+      responses:
+        '200':
+          description: IAB route updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IabRoute'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags: [Nntpf_NodeRegistry]
+      operationId: deleteIabRoute
+      summary: Delete an IAB route
+      responses:
+        '200':
+          description: IAB route deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteResult'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ============================================================================
+  # Nntpf_PositionIngestion (/nntpf-position/v1)
+  # ============================================================================
+  /nntpf-position/v1/reports:
+    post:
+      tags: [Nntpf_PositionIngestion]
+      operationId: ingestPositionReport
+      summary: Ingest a single node or platform kinematic position report
+      description: |
+        Applies WGS-84-to-ENU conversion, 10-tier `PositionFixSource` priority fusion, platform-to-node
+        kinematic inheritance, incident link 3D distance/path-loss recalculation, and geofence evaluation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PositionReport'
+      responses:
+        '200':
+          description: Position report accepted or ignored by priority fusion
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PositionIngestResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /nntpf-position/v1/reports/batch:
+    post:
+      tags: [Nntpf_PositionIngestion]
+      operationId: ingestPositionBatch
+      summary: Ingest a batch of node and/or platform position reports
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PositionBatchReport'
+      responses:
+        '200':
+          description: Batch processing summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PositionBatchResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /nntpf-position/v1/lmf-reports:
+    post:
+      tags: [Nntpf_PositionIngestion]
+      operationId: ingestLmfLocationReport
+      summary: Ingest a 3GPP TS 29.572 Nlmf_Location LocationData report
+      description: |
+        Normalizes TS 23.032 GAD shapes and positioning modes into NTPF `LMF_NRPPA` (priority 75) or
+        `LMF_LPP` (priority 70) fixes, resolving the target node by `node_id` or `supi` and correlating
+        `serving_nr_cgi` if present.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LmfLocationReport'
+      responses:
+        '200':
+          description: LMF location report ingested and fused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PositionIngestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /nntpf-position/v1/nodes/{node_id}/history:
+    parameters:
+      - name: node_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: limit
+        in: query
+        description: Maximum number of most recent trajectory samples to return
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2000
+          default: 100
+    get:
+      tags: [Nntpf_PositionIngestion]
+      operationId: getNodePositionHistory
+      summary: Retrieve bounded position trajectory history for a node
+      responses:
+        '200':
+          description: Chronological list of historical position samples
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PositionHistoryPoint'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /nntpf-position/v1/geofences:
+    get:
+      tags: [Nntpf_PositionIngestion]
+      operationId: listGeofences
+      summary: List all configured circular geofence zones
+      responses:
+        '200':
+          description: Active geofence zones
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GeofenceZone'
+    post:
+      tags: [Nntpf_PositionIngestion]
+      operationId: upsertGeofence
+      summary: Create or update a geofence zone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GeofenceZone'
+      responses:
+        '200':
+          description: Geofence registered and evaluated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeofenceZone'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /nntpf-position/v1/geofences/{zone_id}:
+    parameters:
+      - name: zone_id
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      tags: [Nntpf_PositionIngestion]
+      operationId: deleteGeofence
+      summary: Delete a geofence zone
+      responses:
+        '200':
+          description: Geofence deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteResult'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ============================================================================
+  # Nntpf_TopologyQuery (/nntpf-topology/v1)
+  # ============================================================================
+  /nntpf-topology/v1/snapshot:
+    get:
+      tags: [Nntpf_TopologyQuery]
+      operationId: getTopologySnapshot
+      summary: Retrieve a complete, revisioned topology and position snapshot
+      responses:
+        '200':
+          description: Full TopologySnapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopologySnapshot'
+
+  /nntpf-topology/v1/by-cell/{cell_id}:
+    parameters:
+      - name: cell_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Nntpf_TopologyQuery]
+      operationId: queryByCell
+      summary: Query the cell-centric subgraph (cell, DU/RU/CU-CP, attached UEs/MTs, incident links)
+      responses:
+        '200':
+          description: Cell-centric subgraph
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CellSubgraphResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /nntpf-topology/v1/by-iab-route/{route_id}:
+    parameters:
+      - name: route_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Nntpf_TopologyQuery]
+      operationId: queryByIabRoute
+      summary: Query an IAB / Rel-18 mIAB BAP route subgraph with hop nodes and backhaul links
+      responses:
+        '200':
+          description: IAB route subgraph
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IabRouteSubgraphResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /nntpf-topology/v1/path/{node_id}:
+    parameters:
+      - name: node_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: target_node_id
+        in: query
+        required: false
+        description: Optional destination node_id. Defaults to nearest reachable CORE_UPF.
+        schema:
+          type: string
+    get:
+      tags: [Nntpf_TopologyQuery]
+      operationId: traceEndToEndPath
+      summary: Trace the end-to-end shortest active path from a UE/MT/RAN node to UPF or target node
+      responses:
+        '200':
+          description: End-to-end PathTraceResult
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PathTraceResult'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /nntpf-topology/v1/proximity:
+    get:
+      tags: [Nntpf_TopologyQuery]
+      operationId: queryProximity
+      summary: Spatial radius search returning nodes within radius_m of (lat, lon) sorted by distance
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -90.0
+            maximum: 90.0
+        - name: lon
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -180.0
+            maximum: 180.0
+        - name: radius_m
+          in: query
+          required: false
+          schema:
+            type: number
+            exclusiveMinimum: 0.0
+            default: 1000.0
+        - name: layer
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/NodeLayer'
+      responses:
+        '200':
+          description: Distance-sorted matching nodes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProximityQueryResponse'
+
+  /nntpf-topology/v1/sync-rf-broker:
+    post:
+      tags: [Nntpf_TopologyQuery]
+      operationId: syncRfBroker
+      summary: Compute TR 38.901 path-loss and propagation delay samples and push RF link updates to zmq-rf-broker
+      responses:
+        '200':
+          description: RF broker synchronization summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RfBrokerSyncResult'
+
+  # ============================================================================
+  # Nntpf_EventExposure (/nntpf-events/v1)
+  # ============================================================================
+  /nntpf-events/v1/subscriptions:
+    get:
+      tags: [Nntpf_EventExposure]
+      operationId: listEventSubscriptions
+      summary: List active Nntpf_EventExposure webhook subscriptions
+      responses:
+        '200':
+          description: Active subscriptions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EventSubscription'
+    post:
+      tags: [Nntpf_EventExposure]
+      operationId: createEventSubscription
+      summary: Create a webhook subscription for filtered topology and position events
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventSubscriptionCreate'
+      responses:
+        '201':
+          description: Subscription created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventSubscription'
+        '200':
+          description: Subscription created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventSubscription'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /nntpf-events/v1/subscriptions/{subscription_id}:
+    parameters:
+      - name: subscription_id
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      tags: [Nntpf_EventExposure]
+      operationId: deleteEventSubscription
+      summary: Delete an event webhook subscription
+      responses:
+        '200':
+          description: Subscription deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteResult'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /nntpf-events/v1/history:
+    get:
+      tags: [Nntpf_EventExposure]
+      operationId: getEventHistory
+      summary: Retrieve recent TopologyEvents from the in-memory ring buffer
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 50
+        - name: since_revision
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+        - name: event_type
+          in: query
+          schema:
+            $ref: '#/components/schemas/EventType'
+      responses:
+        '200':
+          description: List of topology events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TopologyEvent'
+
+  /nntpf-events/v1/sse:
+    get:
+      tags: [Nntpf_EventExposure]
+      operationId: streamEventsSse
+      summary: Stream live TopologyEvents via Server-Sent Events (text/event-stream)
+      responses:
+        '200':
+          description: Continuous SSE stream where each `data:` payload is a JSON-encoded TopologyEvent
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  /nntpf-events/v1/stream:
+    get:
+      tags: [Nntpf_EventExposure]
+      operationId: streamEventsWebSocket
+      summary: WebSocket upgrade endpoint for live TopologySnapshot and TopologyEvent streaming
+      description: |
+        Connect using `ws://<host>:8085/nntpf-events/v1/stream` (or `wss://` behind TLS).
+        The server emits an initial `SNAPSHOT` `TopologyEvent` on connect followed by real-time
+        `TopologyEvent` JSON frames. Supports client `{"type":"ping"}` -> server `{"type":"pong"}`.
+      responses:
+        '101':
+          description: Switching Protocols to WebSocket (`TopologyEvent` JSON frames)
+
+  # ============================================================================
+  # Nntpf_Ops (/nntpf-ops/v1)
+  # ============================================================================
+  /nntpf-ops/v1/status:
+    get:
+      tags: [Nntpf_Ops]
+      operationId: getOpsStatus
+      summary: Retrieve NTPF NF runtime status, NRF registration state, active scenario, and collector health
+      responses:
+        '200':
+          description: Operational status summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpsStatusResponse'
+
+  /nntpf-ops/v1/scenarios:
+    get:
+      tags: [Nntpf_Ops]
+      operationId: listScenarios
+      summary: List available built-in 5G / IAB / mIAB mobility scenarios
+      responses:
+        '200':
+          description: Available scenarios
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ScenarioDescriptor'
+
+  /nntpf-ops/v1/scenarios/{scenario_id}/load:
+    parameters:
+      - name: scenario_id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Nntpf_Ops]
+      operationId: loadScenario
+      summary: Load a built-in mobility scenario into the live topology store
+      responses:
+        '200':
+          description: Loaded scenario snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopologySnapshot'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /nntpf-ops/v1/simulation/control:
+    post:
+      tags: [Nntpf_Ops]
+      operationId: controlSimulation
+      summary: Start, pause, step, reset, or change speed of the built-in kinematic simulator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulationControlRequest'
+      responses:
+        '200':
+          description: Updated simulator state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationControlResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /nntpf-ops/v1/simulation/action:
+    post:
+      tags: [Nntpf_Ops]
+      operationId: triggerSimulationAction
+      summary: Trigger an interactive mobility, handover, backhaul failure, or GNSS-denied injection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulationActionRequest'
+      responses:
+        '200':
+          description: Action execution result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationActionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  # ============================================================================
+  # Operational Health & Metrics Probes
+  # ============================================================================
+  /healthz:
+    get:
+      tags: [Operations]
+      operationId: healthz
+      summary: Liveness probe
+      responses:
+        '200':
+          description: Service is alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /readyz:
+    get:
+      tags: [Operations]
+      operationId: readyz
+      summary: Readiness probe
+      responses:
+        '200':
+          description: Service is ready to handle SBI traffic
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /metrics:
+    get:
+      tags: [Operations]
+      operationId: metrics
+      summary: Prometheus text exposition metrics
+      responses:
+        '200':
+          description: Prometheus gauge and counter metrics
+          content:
+            text/plain:
+              schema:
+                type: string
+
+components:
+  securitySchemes:
+    oAuth2ClientCredentials:
+      type: oauth2
+      description: 3GPP TS 29.510 Nnrf_AccessToken OAuth2 Client Credentials flow
+      flows:
+        clientCredentials:
+          tokenUrl: http://10.53.1.2:7777/oauth2/token
+          scopes:
+            nntpf-registry:read: Read platforms, nodes, cells, links, and IAB routes
+            nntpf-registry:write: Register, update, heartbeat, and delete registry entities
+            nntpf-position:ingest: Submit position reports, batch reports, and LMF location data
+            nntpf-position:read: Read trajectory history and geofence zones
+            nntpf-topology:read: Query snapshots, subgraphs, paths, and spatial proximity
+            nntpf-topology:rf-sync: Synchronize TR 38.901 channel parameters to zmq-rf-broker
+            nntpf-events:subscribe: Subscribe to webhooks, SSE, or WebSocket event streams
+            nntpf-ops:admin: Load scenarios and control simulation/fault injection
+    mutualTLS:
+      type: mutualTLS
+      description: 3GPP TS 33.501 / TS 29.500 TLS 1.3 mutual authentication on the 5GC SBI
+
+  responses:
+    BadRequest:
+      description: Invalid request parameters or state transition
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    NotFound:
+      description: Requested resource was not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    ValidationError:
+      description: Schema validation failure
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+  schemas:
+    ProblemDetails:
+      type: object
+      description: RFC 7807 / 3GPP TS 29.500 ProblemDetails or FastAPI detail payload
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: object
+        cause:
+          type: string
+
+    DeleteResult:
+      type: object
+      required: [deleted, id]
+      properties:
+        deleted:
+          type: boolean
+        id:
+          type: string
+
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          examples: ["ok", "ready"]
+        nf_instance_id:
+          type: string
+        revision:
+          type: integer
+
+    PlatformType:
+      type: string
+      enum:
+        - FIXED_SITE
+        - GROUND_VEHICLE
+        - AIRBORNE_UAV
+        - MARITIME_VESSEL
+        - PORTABLE_KIT
+        - HANDHELD
+        - SATELLITE
+
+    NodeType:
+      type: string
+      description: 17 5G Core, RAN, and UE node types across 5 architectural layers
+      enum:
+        - CORE_AMF
+        - CORE_SMF
+        - CORE_UPF
+        - CORE_NRF
+        - CORE_LMF
+        - CORE_NTPF
+        - CORE_NF
+        - CU_CP
+        - CU_UP
+        - DU
+        - DONOR_DU
+        - IAB_DU
+        - MIAB_DU
+        - RU
+        - UE
+        - IAB_MT
+        - MIAB_MT
+
+    NodeLayer:
+      type: string
+      enum: [CORE, CU, DU, RU, UE]
+
+    NodeState:
+      type: string
+      enum: [ONLINE, DEGRADED, STALE, OFFLINE]
+
+    PositionFixSource:
+      type: string
+      description: Multi-source PNT fusion provenance ranked from RTK_GNSS (100) to UNKNOWN (0)
+      enum:
+        - RTK_GNSS
+        - INS
+        - GNSS
+        - LMF_NRPPA
+        - LMF_LPP
+        - RF_RANGING
+        - DEAD_RECKONING
+        - STATIC
+        - SIMULATED
+        - UNKNOWN
+
+    GadShape:
+      type: string
+      description: 3GPP TS 23.032 Universal Geographical Area Description shape
+      enum:
+        - POINT
+        - POINT_UNCERTAINTY_CIRCLE
+        - POINT_UNCERTAINTY_ELLIPSE
+        - ELLIPSOID_POINT_ALTITUDE
+        - ELLIPSOID_POINT_ALTITUDE_UNCERTAINTY_ELLIPSOID
+
+    InterfaceType:
+      type: string
+      description: 14 3GPP 5GC, NG-RAN, O-RAN, NR-Uu, and intra-platform interface types
+      enum:
+        - SBI
+        - N2
+        - N3
+        - N4
+        - XN_C
+        - XN_U
+        - E1
+        - F1_C
+        - F1_U
+        - O_FH
+        - UU_ACCESS
+        - UU_BH_MCG
+        - UU_BH_SCG
+        - COLOCATED_IPC
+
+    LinkPlane:
+      type: string
+      enum: [CONTROL, USER, RF_ACCESS, RF_BACKHAUL, FRONTHAUL, INTERNAL]
+
+    LinkState:
+      type: string
+      enum: [UP, DEGRADED, DOWN]
+
+    CellState:
+      type: string
+      enum: [ACTIVE, INACTIVE, BARRED]
+
+    EventType:
+      type: string
+      enum:
+        - SNAPSHOT
+        - NODE_UPSERT
+        - NODE_REMOVED
+        - NODE_STATE_CHANGED
+        - POSITION_UPDATED
+        - CELL_UPSERT
+        - LINK_UPSERT
+        - LINK_STATE_CHANGED
+        - IAB_ROUTE_UPDATED
+        - HANDOVER_EVENT
+        - GEOFENCE_ENTER
+        - GEOFENCE_EXIT
+        - SCENARIO_LOADED
+
+    GeoPosition:
+      type: object
+      required: [lat, lon]
+      properties:
+        lat:
+          type: number
+          minimum: -90.0
+          maximum: 90.0
+          description: WGS-84 latitude in degrees
+        lon:
+          type: number
+          minimum: -180.0
+          maximum: 180.0
+          description: WGS-84 longitude in degrees
+        alt_m:
+          type: number
+          default: 0.0
+          description: Height above WGS-84 ellipsoid in meters
+        enu_e_m:
+          type: [number, 'null']
+          description: Local ENU East offset in meters
+        enu_n_m:
+          type: [number, 'null']
+          description: Local ENU North offset in meters
+        enu_u_m:
+          type: [number, 'null']
+          description: Local ENU Up offset in meters
+
+    Velocity3D:
+      type: object
+      properties:
+        speed_mps:
+          type: number
+          minimum: 0.0
+          default: 0.0
+        heading_deg:
+          type: number
+          minimum: 0.0
+          exclusiveMaximum: 360.0
+          default: 0.0
+        vertical_speed_mps:
+          type: number
+          default: 0.0
+
+    Attitude3D:
+      type: object
+      properties:
+        roll_deg:
+          type: number
+          minimum: -180.0
+          maximum: 180.0
+          default: 0.0
+        pitch_deg:
+          type: number
+          minimum: -90.0
+          maximum: 90.0
+          default: 0.0
+        yaw_deg:
+          type: number
+          minimum: 0.0
+          exclusiveMaximum: 360.0
+          default: 0.0
+
+    PositionUncertainty:
+      type: object
+      properties:
+        horizontal_m:
+          type: number
+          minimum: 0.0
+          default: 5.0
+        vertical_m:
+          type: number
+          minimum: 0.0
+          default: 10.0
+        confidence_pct:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 95
+        gad_shape:
+          $ref: '#/components/schemas/GadShape'
+
+    Platform:
+      type: object
+      required: [platform_id, name]
+      properties:
+        platform_id:
+          type: string
+        name:
+          type: string
+        platform_type:
+          $ref: '#/components/schemas/PlatformType'
+        position:
+          oneOf:
+            - $ref: '#/components/schemas/GeoPosition'
+            - type: 'null'
+        velocity:
+          oneOf:
+            - $ref: '#/components/schemas/Velocity3D'
+            - type: 'null'
+        attitude:
+          oneOf:
+            - $ref: '#/components/schemas/Attitude3D'
+            - type: 'null'
+        uncertainty:
+          oneOf:
+            - $ref: '#/components/schemas/PositionUncertainty'
+            - type: 'null'
+        fix_source:
+          $ref: '#/components/schemas/PositionFixSource'
+        last_seen:
+          type: string
+          format: date-time
+        metadata:
+          type: object
+          additionalProperties: true
+
+    NetworkNode:
+      type: object
+      required: [node_id, name, node_type]
+      properties:
+        node_id:
+          type: string
+        name:
+          type: string
+        node_type:
+          $ref: '#/components/schemas/NodeType'
+        layer:
+          oneOf:
+            - $ref: '#/components/schemas/NodeLayer'
+            - type: 'null'
+        state:
+          $ref: '#/components/schemas/NodeState'
+        platform_id:
+          type: [string, 'null']
+        plmn:
+          type: string
+          default: "00101"
+        tac:
+          type: [integer, 'null']
+        gnb_id:
+          type: [integer, 'null']
+        gnb_du_id:
+          type: [integer, 'null']
+        bap_address:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 1023
+        supi:
+          type: [string, 'null']
+        ip_addresses:
+          type: array
+          items:
+            type: string
+        serving_cell_id:
+          type: [string, 'null']
+        position:
+          oneOf:
+            - $ref: '#/components/schemas/GeoPosition'
+            - type: 'null'
+        velocity:
+          oneOf:
+            - $ref: '#/components/schemas/Velocity3D'
+            - type: 'null'
+        attitude:
+          oneOf:
+            - $ref: '#/components/schemas/Attitude3D'
+            - type: 'null'
+        uncertainty:
+          oneOf:
+            - $ref: '#/components/schemas/PositionUncertainty'
+            - type: 'null'
+        fix_source:
+          $ref: '#/components/schemas/PositionFixSource'
+        position_timestamp:
+          type: [string, 'null']
+          format: date-time
+        position_inherited_from_platform:
+          type: boolean
+          default: false
+        ttl_seconds:
+          type: integer
+          minimum: 5
+          maximum: 86400
+          default: 30
+        last_seen:
+          type: string
+          format: date-time
+        metadata:
+          type: object
+          additionalProperties: true
+
+    NodeHeartbeatRequest:
+      type: object
+      properties:
+        state:
+          $ref: '#/components/schemas/NodeState'
+        serving_cell_id:
+          type: [string, 'null']
+        metadata:
+          type: object
+          additionalProperties: true
+
+    SectorGeometry:
+      type: object
+      properties:
+        azimuth_deg:
+          type: number
+          minimum: 0.0
+          exclusiveMaximum: 360.0
+          default: 0.0
+        beamwidth_deg:
+          type: number
+          exclusiveMinimum: 0.0
+          maximum: 360.0
+          default: 120.0
+        range_m:
+          type: number
+          exclusiveMinimum: 0.0
+          default: 800.0
+        tx_power_dbm:
+          type: number
+          default: 30.0
+        tilt_deg:
+          type: number
+          default: -3.0
+        omni:
+          type: boolean
+          default: false
+
+    CellInfo:
+      type: object
+      required: [cell_id, nr_cgi, pci, du_node_id]
+      properties:
+        cell_id:
+          type: string
+        nr_cgi:
+          type: string
+        pci:
+          type: integer
+          minimum: 0
+          maximum: 1007
+        plmn:
+          type: string
+          default: "00101"
+        tac:
+          type: integer
+          default: 7
+        dl_arfcn:
+          type: integer
+          default: 632628
+        band:
+          type: integer
+          default: 78
+        bandwidth_mhz:
+          type: integer
+          default: 20
+        scs_khz:
+          type: integer
+          default: 30
+        du_node_id:
+          type: string
+        ru_node_id:
+          type: [string, 'null']
+        cu_cp_node_id:
+          type: [string, 'null']
+        iab_support:
+          type: boolean
+          default: false
+        mobile_iab_support:
+          type: boolean
+          default: false
+        mobile_iab_cell:
+          type: boolean
+          default: false
+        state:
+          $ref: '#/components/schemas/CellState'
+        sector:
+          $ref: '#/components/schemas/SectorGeometry'
+        attached_ue_ids:
+          type: array
+          items:
+            type: string
+        last_seen:
+          type: string
+          format: date-time
+
+    TopologyLink:
+      type: object
+      required: [link_id, source_node_id, target_node_id, interface_type]
+      properties:
+        link_id:
+          type: string
+        source_node_id:
+          type: string
+        target_node_id:
+          type: string
+        interface_type:
+          $ref: '#/components/schemas/InterfaceType'
+        plane:
+          oneOf:
+            - $ref: '#/components/schemas/LinkPlane'
+            - type: 'null'
+        state:
+          $ref: '#/components/schemas/LinkState'
+        cell_id:
+          type: [string, 'null']
+        distance_m:
+          type: [number, 'null']
+        latency_ms:
+          type: [number, 'null']
+        rsrp_dbm:
+          type: [number, 'null']
+        sinr_db:
+          type: [number, 'null']
+        atten_db:
+          type: [number, 'null']
+        bap_rlc_channel_id:
+          type: [integer, 'null']
+        metric:
+          type: integer
+          minimum: 1
+          default: 1
+        last_seen:
+          type: string
+          format: date-time
+        metadata:
+          type: object
+          additionalProperties: true
+
+    IabRoute:
+      type: object
+      required: [route_id, bap_routing_id, source_bap_address, dest_bap_address]
+      properties:
+        route_id:
+          type: string
+        bap_routing_id:
+          type: string
+          description: 20-bit BAP Routing ID (10-bit destination BAP address + 10-bit Path ID)
+        source_bap_address:
+          type: integer
+          minimum: 0
+          maximum: 1023
+        dest_bap_address:
+          type: integer
+          minimum: 0
+          maximum: 1023
+        path_id:
+          type: integer
+          minimum: 0
+          maximum: 1023
+          default: 0
+        direction:
+          type: string
+          enum: [DOWNLINK, UPLINK, BIDIRECTIONAL]
+          default: BIDIRECTIONAL
+        path_role:
+          type: string
+          enum: [MCG_PRIMARY, SCG_SECONDARY, BACKUP]
+          default: MCG_PRIMARY
+        state:
+          type: string
+          enum: [ACTIVE, STANDBY, FAILED]
+          default: ACTIVE
+        hop_node_ids:
+          type: array
+          items:
+            type: string
+        hop_bap_addresses:
+          type: array
+          items:
+            type: integer
+        hop_count:
+          type: integer
+          minimum: 0
+          default: 0
+        f1_terminating_cu_id:
+          type: [string, 'null']
+        non_f1_terminating_cu_id:
+          type: [string, 'null']
+        dscp_list:
+          type: array
+          items:
+            type: integer
+        tnl_ipv4_addrs:
+          type: array
+          items:
+            type: string
+        last_seen:
+          type: string
+          format: date-time
+
+    PositionReport:
+      type: object
+      required: [entity_id, position]
+      properties:
+        entity_type:
+          type: string
+          enum: [node, platform]
+          default: node
+        entity_id:
+          type: string
+        position:
+          $ref: '#/components/schemas/GeoPosition'
+        velocity:
+          oneOf:
+            - $ref: '#/components/schemas/Velocity3D'
+            - type: 'null'
+        attitude:
+          oneOf:
+            - $ref: '#/components/schemas/Attitude3D'
+            - type: 'null'
+        uncertainty:
+          oneOf:
+            - $ref: '#/components/schemas/PositionUncertainty'
+            - type: 'null'
+        fix_source:
+          $ref: '#/components/schemas/PositionFixSource'
+        timestamp:
+          type: string
+          format: date-time
+        force_override:
+          type: boolean
+          default: false
+
+    PositionBatchReport:
+      type: object
+      required: [reports]
+      properties:
+        reports:
+          type: array
+          items:
+            $ref: '#/components/schemas/PositionReport'
+
+    PositionIngestResponse:
+      type: object
+      required: [accepted, entity_id]
+      properties:
+        accepted:
+          type: boolean
+        entity_type:
+          type: string
+          enum: [node, platform]
+        entity_id:
+          type: string
+        propagated_node_ids:
+          type: array
+          items:
+            type: string
+        reason:
+          type: [string, 'null']
+        revision:
+          type: integer
+
+    PositionBatchResponse:
+      type: object
+      required: [total, accepted, rejected]
+      properties:
+        total:
+          type: integer
+        accepted:
+          type: integer
+        rejected:
+          type: integer
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PositionIngestResponse'
+
+    PositionHistoryPoint:
+      type: object
+      required: [lat, lon, timestamp]
+      properties:
+        lat:
+          type: number
+        lon:
+          type: number
+        alt_m:
+          type: number
+          default: 0.0
+        speed_mps:
+          type: number
+          default: 0.0
+        heading_deg:
+          type: number
+          default: 0.0
+        fix_source:
+          $ref: '#/components/schemas/PositionFixSource'
+        timestamp:
+          type: string
+          format: date-time
+
+    LmfGeographicArea:
+      type: object
+      description: 3GPP TS 29.572 / TS 23.032 GAD GeographicArea subset
+      required: [lat, lon]
+      properties:
+        shape:
+          type: string
+          enum:
+            - POINT
+            - POINT_UNCERTAINTY_CIRCLE
+            - ELLIPSOID_POINT_ALTITUDE
+            - ELLIPSOID_POINT_ALTITUDE_UNCERTAINTY_ELLIPSOID
+          default: POINT_UNCERTAINTY_CIRCLE
+        lat:
+          type: number
+          minimum: -90.0
+          maximum: 90.0
+        lon:
+          type: number
+          minimum: -180.0
+          maximum: 180.0
+        altitude:
+          type: number
+          default: 0.0
+        uncertainty:
+          type: number
+          default: 10.0
+        uncertainty_altitude:
+          type: number
+          default: 15.0
+        confidence:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 90
+
+    LmfLocationReport:
+      type: object
+      description: 3GPP TS 29.572 Nlmf_Location LocationData ingestion payload
+      required: [location_estimate]
+      properties:
+        supi:
+          type: [string, 'null']
+        node_id:
+          type: [string, 'null']
+        location_estimate:
+          $ref: '#/components/schemas/LmfGeographicArea'
+        age_of_location_estimate:
+          type: integer
+          minimum: 0
+          default: 0
+        positioning_modes:
+          type: array
+          items:
+            type: string
+          default: [NR_ECID]
+        velocity_estimate:
+          oneOf:
+            - $ref: '#/components/schemas/Velocity3D'
+            - type: 'null'
+        serving_nr_cgi:
+          type: [string, 'null']
+        timestamp:
+          type: string
+          format: date-time
+
+    GeofenceZone:
+      type: object
+      required: [zone_id, name, center_lat, center_lon, radius_m]
+      properties:
+        zone_id:
+          type: string
+        name:
+          type: string
+        center_lat:
+          type: number
+          minimum: -90.0
+          maximum: 90.0
+        center_lon:
+          type: number
+          minimum: -180.0
+          maximum: 180.0
+        radius_m:
+          type: number
+          exclusiveMinimum: 0.0
+        zone_type:
+          type: string
+          enum: [COVERAGE_AOI, RESTRICTED, HANDOVER_TRIGGER, MISSION_BOX]
+          default: COVERAGE_AOI
+        active_node_ids:
+          type: array
+          items:
+            type: string
+
+    TopologyEvent:
+      type: object
+      required: [event_id, revision, timestamp, event_type, summary]
+      properties:
+        event_id:
+          type: string
+        revision:
+          type: integer
+        timestamp:
+          type: string
+          format: date-time
+        event_type:
+          $ref: '#/components/schemas/EventType'
+        entity_id:
+          type: [string, 'null']
+        summary:
+          type: string
+        payload:
+          type: object
+          additionalProperties: true
+
+    EventSubscriptionCreate:
+      type: object
+      required: [callback_uri]
+      properties:
+        callback_uri:
+          type: string
+          format: uri
+        event_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventType'
+        node_filter:
+          type: array
+          items:
+            type: string
+        layer_filter:
+          type: array
+          items:
+            $ref: '#/components/schemas/NodeLayer'
+        description:
+          type: string
+          default: ""
+
+    EventSubscription:
+      allOf:
+        - $ref: '#/components/schemas/EventSubscriptionCreate'
+        - type: object
+          required: [subscription_id, created_at]
+          properties:
+            subscription_id:
+              type: string
+            created_at:
+              type: string
+              format: date-time
+            delivered_count:
+              type: integer
+              default: 0
+            last_error:
+              type: [string, 'null']
+
+    TopologySnapshot:
+      type: object
+      required: [revision, generated_at, nf_instance_id, plmn, scenario]
+      properties:
+        revision:
+          type: integer
+        generated_at:
+          type: string
+          format: date-time
+        nf_instance_id:
+          type: string
+        plmn:
+          type: string
+        scenario:
+          type: string
+        nrf_status:
+          type: object
+          additionalProperties: true
+        platforms:
+          type: array
+          items:
+            $ref: '#/components/schemas/Platform'
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/NetworkNode'
+        cells:
+          type: array
+          items:
+            $ref: '#/components/schemas/CellInfo'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopologyLink'
+        iab_routes:
+          type: array
+          items:
+            $ref: '#/components/schemas/IabRoute'
+        geofences:
+          type: array
+          items:
+            $ref: '#/components/schemas/GeofenceZone'
+        summary:
+          type: object
+          additionalProperties: true
+
+    PathHopDetail:
+      type: object
+      required: [from_node_id, to_node_id, link_id, interface_type]
+      properties:
+        from_node_id:
+          type: string
+        to_node_id:
+          type: string
+        link_id:
+          type: string
+        interface_type:
+          $ref: '#/components/schemas/InterfaceType'
+        distance_m:
+          type: [number, 'null']
+        latency_ms:
+          type: [number, 'null']
+
+    PathTraceResult:
+      type: object
+      required: [start_node_id, reachable]
+      properties:
+        start_node_id:
+          type: string
+        target_node_id:
+          type: [string, 'null']
+        reachable:
+          type: boolean
+        hop_count:
+          type: integer
+          default: 0
+        node_ids:
+          type: array
+          items:
+            type: string
+        link_ids:
+          type: array
+          items:
+            type: string
+        cell_ids:
+          type: array
+          items:
+            type: string
+        iab_route_ids:
+          type: array
+          items:
+            type: string
+        total_distance_m:
+          type: number
+          default: 0.0
+        estimated_latency_ms:
+          type: number
+          default: 0.0
+        hops:
+          type: array
+          items:
+            $ref: '#/components/schemas/PathHopDetail'
+
+    CellSubgraphResponse:
+      type: object
+      required: [cell, nodes, links]
+      properties:
+        cell:
+          $ref: '#/components/schemas/CellInfo'
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/NetworkNode'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopologyLink'
+
+    IabRouteSubgraphResponse:
+      type: object
+      required: [route, nodes, links]
+      properties:
+        route:
+          $ref: '#/components/schemas/IabRoute'
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/NetworkNode'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopologyLink'
+
+    ProximityMatch:
+      type: object
+      required: [node, distance_m]
+      properties:
+        node:
+          $ref: '#/components/schemas/NetworkNode'
+        distance_m:
+          type: number
+        bearing_deg:
+          type: number
+
+    ProximityQueryResponse:
+      type: object
+      required: [center_lat, center_lon, radius_m, matches]
+      properties:
+        center_lat:
+          type: number
+        center_lon:
+          type: number
+        radius_m:
+          type: number
+        count:
+          type: integer
+        matches:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProximityMatch'
+
+    RfBrokerSyncResult:
+      type: object
+      required: [broker_host, broker_port, synced_links]
+      properties:
+        broker_host:
+          type: string
+        broker_port:
+          type: integer
+        connected:
+          type: boolean
+        synced_links:
+          type: integer
+        updates:
+          type: array
+          items:
+            type: object
+            properties:
+              link_id:
+                type: string
+              a:
+                type: string
+              b:
+                type: string
+              distance_m:
+                type: number
+              atten_db:
+                type: number
+              delay_samples:
+                type: integer
+              muted:
+                type: boolean
+              ok:
+                type: boolean
+        error:
+          type: [string, 'null']
+
+    OpsStatusResponse:
+      type: object
+      required: [nf_instance_id, plmn, revision, scenario]
+      properties:
+        nf_instance_id:
+          type: string
+        name:
+          type: string
+        plmn:
+          type: string
+        version:
+          type: string
+        revision:
+          type: integer
+        scenario:
+          type: string
+        nrf:
+          type: object
+          additionalProperties: true
+        simulation:
+          type: object
+          additionalProperties: true
+        collectors:
+          type: object
+          additionalProperties: true
+        summary:
+          type: object
+          additionalProperties: true
+
+    ScenarioDescriptor:
+      type: object
+      required: [scenario_id, name, description]
+      properties:
+        scenario_id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        active:
+          type: boolean
+
+    SimulationControlRequest:
+      type: object
+      required: [command]
+      properties:
+        command:
+          type: string
+          enum: [start, pause, step, reset, set_speed]
+        speed:
+          type: number
+          minimum: 0.1
+          maximum: 20.0
+
+    SimulationControlResponse:
+      type: object
+      required: [running, speed, tick_count, scenario]
+      properties:
+        running:
+          type: boolean
+        speed:
+          type: number
+        tick_count:
+          type: integer
+        scenario:
+          type: string
+
+    SimulationActionRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          description: Interactive injection identifier (e.g., trigger_handover, cut_backhaul, restore_backhaul, toggle_gnss_denied, trigger_miab_migration)
+        params:
+          type: object
+          additionalProperties: true
+
+    SimulationActionResponse:
+      type: object
+      required: [ok, action, message]
+      properties:
+        ok:
+          type: boolean
+        action:
+          type: string
+        message:
+          type: string
+        revision:
+          type: integer
+        details:
+          type: object
+          additionalProperties: true
