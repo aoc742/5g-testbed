@@ -1,0 +1,82 @@
+info:
+  version: 1.0.0
+  description: Aether SD-Core SIMApp subscriber, device-group, and slice provisioning
+  http-version: 1
+
+logger:
+  APP:
+    debugLevel: info
+
+configuration:
+  max-workers: 10
+  sub-provision-endpt:
+    addr: webui
+    port: 5000
+
+  # Provision workspace test USIMs (baseline UE .780, IAB/Access UEs .781-.789)
+  subscribers:
+    - ueId-start: "001010123456780"
+      ueId-end: "001010123456789"
+      plmnId: "00101"
+      opc: "63bfa50ee6523365ff14c1f45f88737d"
+      op: ""
+      key: "00112233445566778899aabbccddeeff"
+      sequenceNumber: "16f3b3f70fc2"
+
+  device-groups:
+    - name: "workspace-group"
+      imsis:
+        - "001010123456780"
+        - "001010123456781"
+        - "001010123456782"
+        - "001010123456783"
+      msisdns:
+        - "msisdn-9000000001"
+        - "msisdn-9000000002"
+        - "msisdn-9000000003"
+        - "msisdn-9000000004"
+      ip-domain-name: "workspace-ipdomain"
+      ip-domains:
+        - dnn: "internet"
+          dns-primary: "8.8.8.8"
+          dns-secondary: "8.8.4.4"
+          mtu: 1400
+          ue-ip-pool: "10.45.0.0/16"
+          ue-dnn-qos:
+            dnn-mbr-downlink: 1000
+            dnn-mbr-uplink: 1000
+            bitrate-unit: "Mbps"
+            traffic-class:
+              name: "platinum"
+              qci: 9
+              arp: 6
+              pdb: 300
+              pelr: 6
+      site-info: "workspace"
+
+  network-slices:
+    - name: "slice1"
+      slice-id:
+        sst: "1"
+        sd: "010203"
+      site-device-group:
+        - "workspace-group"
+      application-filtering-rules:
+        - rule-name: "allow-all"
+          priority: 250
+          action: "permit"
+          endpoint: "0.0.0.0/0"
+          traffic-class:
+            qci: 9
+            arp: 6
+      site-info:
+        gNodeBs:
+          - name: "gnb1"
+            tac: 7
+        plmn:
+          mcc: "001"
+          mnc: "01"
+        site-name: "workspace"
+        upf:
+          upf-name: "upf"
+          upf-port: 8805

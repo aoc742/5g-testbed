@@ -30,6 +30,7 @@ cu_cp:
           - plmn: "00101"
             tai_slice_support_list:
               - sst: 1
+                sd: 66051  # 0x010203 (required by Intel Aether SD-Core)
 
   # E1 interface toward OCUDU CU-UP (SCTP)
   e1ap:

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Automated, non-interactive E2E baseline runner for the 5-container 5G SA stack.
+"""Automated, non-interactive E2E baseline runner for the 5G SA stack with Intel Aether 5G Core.
 
-Brings up OCUDU (CU-CP -> CU-UP -> DU) and Duranta UE against running Open5GS
-and ZMQ RF Broker containers, verifies PDU session IP + ICMP ping to UPF, cleanly
-stops all RAN/UE processes so PCAPs flush, and runs tshark PCAP verification.
+Brings up OCUDU (CU-CP -> CU-UP -> DU) and Duranta UE against running Intel Aether
+SD-Core (AMF/SMF/BESS-UPF/N6 DN) and ZMQ RF Broker containers, verifies PDU session
+IP + ICMP ping across N3 -> BESS-UPF -> N6 Data Network (10.53.20.2), cleanly stops
+all RAN/UE processes so PCAPs flush, and runs tshark PCAP verification.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
 PCAP_DIR = WORKSPACE_ROOT / "pcaps"
 OCUDU_LOG_DIR = WORKSPACE_ROOT / "logs" / "ocudu"
 DURANTA_LOG_DIR = WORKSPACE_ROOT / "logs" / "duranta"
-AMF_LOG_PATH = WORKSPACE_ROOT / "logs" / "open5gs" / "amf.log"
+N6_PING_TARGET = "10.53.20.2"
 
 
 @dataclass
@@ -111,10 +112,20 @@ def get_compose_services() -> dict[str, dict[str, str]]:
 
 
 def verify_prerequisites() -> None:
-    print("[1/7] Checking Docker Compose service health and kernel SCTP support...")
+    print("[1/7] Checking Docker Compose service health (Intel Aether 5GC + RAN) and kernel SCTP support...")
     services = get_compose_services()
 
-    for required_healthy in ("open5gs", "zmq-rf-broker"):
+    for required_healthy in (
+        "aether-mongodb",
+        "aether-webui",
+        "aether-nrf",
+        "aether-smf",
+        "aether-amf",
+        "aether-upf-bess",
+        "aether-upf-pfcp",
+        "aether-dn",
+        "zmq-rf-broker",
+    ):
         info = services.get(required_healthy)
         if not info:
             raise RuntimeError(f"Service '{required_healthy}' not found in docker compose ps.")
@@ -131,14 +142,14 @@ def verify_prerequisites() -> None:
             state = info.get("State") if info else "missing"
             raise RuntimeError(f"Service '{required_running}' must be running (State={state!r}).")
 
-    sctp_res = run_cmd(["docker", "exec", "open5gs", "checksctp"], check=False)
+    sctp_res = run_cmd(["docker", "exec", "aether-dn", "checksctp"], check=False)
     sctp_output = f"{sctp_res.stdout}\n{sctp_res.stderr}"
     if sctp_res.returncode != 0 or "SCTP supported" not in sctp_output:
         raise RuntimeError(
-            f"SCTP check failed in open5gs: rc={sctp_res.returncode}, "
+            f"SCTP check failed in aether-dn: rc={sctp_res.returncode}, "
             f"stdout={sctp_res.stdout.strip()!r}, stderr={sctp_res.stderr.strip()!r}"
         )
-    print("  OK: open5gs & zmq-rf-broker healthy; SCTP supported.")
+    print("  OK: Intel Aether 5GC & zmq-rf-broker healthy; SCTP supported.")
 
 
 def is_proc_running(container: str, proc_name: str) -> bool:
@@ -220,8 +231,29 @@ def restart_zmq_rf_broker(timeout_s: float = 60.0) -> None:
     )
 
 
+def restart_aether_amf(timeout_s: float = 45.0) -> None:
+    """Restart aether-amf so stale UE FSM state (e.g. DeregistrationInitiated) never blocks a rerun."""
+    print("  Restarting aether-amf for clean GMM/NGAP state...")
+    res = run_cmd(["docker", "compose", "restart", "aether-amf"], check=False)
+    if res.returncode != 0:
+        raise RuntimeError(f"docker compose restart aether-amf failed: {res.stderr.strip()}")
+
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        info = get_compose_services().get("aether-amf")
+        if info and info.get("State") == "running" and info.get("Health") == "healthy":
+            logs = run_cmd(["docker", "logs", "--tail", "30", "aether-amf"], check=False)
+            combined = f"{logs.stdout}\n{logs.stderr}"
+            if "Access and Mobility config changed" in combined or "register AMF instance to NRF with updated profile succeeded" in combined:
+                print("  OK: aether-amf restarted, healthy, and synced with webui/NRF.")
+                return
+        time.sleep(0.5)
+
+    raise TimeoutError(f"Timed out after {timeout_s:.1f}s waiting for aether-amf to sync with webui/NRF.")
+
+
 def prepare_clean_state() -> None:
-    print("[2/7] Ensuring no stale RAN/UE processes, clearing old PCAPs/logs, and restarting zmq-rf-broker...")
+    print("[2/7] Ensuring no stale RAN/UE processes, clearing old PCAPs/logs, and resetting broker + AMF...")
     for container, proc_name in (
         ("duranta-ue", "nr-uesoftmodem"),
         ("ocudu-du", "odu"),
@@ -235,6 +267,7 @@ def prepare_clean_state() -> None:
     n_duranta_logs = clear_glob_with_unlink(DURANTA_LOG_DIR, "*", "duranta-ue", "/logs/duranta")
     print(f"  Cleared {n_pcaps} PCAP(s), {n_ocudu_logs} OCUDU log(s), {n_duranta_logs} Duranta log(s).")
     restart_zmq_rf_broker()
+    restart_aether_amf()
 
 
 def read_tail(path: Path, max_lines: int = 40) -> str:
@@ -330,7 +363,7 @@ def has_ue_tun_ipv4(container: str = "duranta-ue", iface: str = "oaitun_ue1") ->
     res = run_cmd(["docker", "exec", container, "ip", "-4", "-o", "addr", "show", "dev", iface], check=False)
     if res.returncode != 0:
         return False
-    return bool(re.search(r"\binet\s+10\.45\.0\.\d+/", res.stdout))
+    return bool(re.search(r"\binet\s+10\.45\.\d+\.\d+/", res.stdout))
 
 
 def print_diagnostic_tails(procs: list[ManagedProcess]) -> None:
@@ -348,8 +381,8 @@ def print_diagnostic_tails(procs: list[ManagedProcess]) -> None:
 
 
 def run_ping_test(ping_count: int) -> None:
-    print(f"[6/7] Verifying oaitun_ue1 IPv4 and running {ping_count}-packet ping to 10.45.0.1...")
-    cmd_str = f"ip -4 addr show oaitun_ue1 && ping -I oaitun_ue1 -c {ping_count} 10.45.0.1"
+    print(f"[6/7] Verifying oaitun_ue1 IPv4 and running {ping_count}-packet ping to Aether N6 DN ({N6_PING_TARGET})...")
+    cmd_str = f"ip -4 addr show oaitun_ue1 && ping -I oaitun_ue1 -c {ping_count} {N6_PING_TARGET}"
     res = run_cmd(["docker", "exec", "duranta-ue", "bash", "-lc", cmd_str], check=False)
     print(res.stdout.rstrip())
     if res.stderr.strip():
@@ -358,7 +391,7 @@ def run_ping_test(ping_count: int) -> None:
         raise RuntimeError(f"Ping command failed with exit code {res.returncode}.")
     if not re.search(r"\b0(?:\.0+)?%\s+packet loss", res.stdout):
         raise RuntimeError("Ping did not report 0% packet loss.")
-    print("  OK: 0% packet loss verified over oaitun_ue1.")
+    print(f"  OK: 0% packet loss verified over oaitun_ue1 -> Aether BESS-UPF -> {N6_PING_TARGET}.")
 
 
 def run_pcap_verification(profile: str) -> None:
@@ -381,7 +414,7 @@ def run_pcap_verification(profile: str) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Automated E2E baseline runner for OCUDU + Duranta + Open5GS.")
+    parser = argparse.ArgumentParser(description="Automated E2E baseline runner for OCUDU + Duranta + Intel Aether 5GC.")
     parser.add_argument("--profile", default="phase0-baseline", help="PCAP verification profile (default: phase0-baseline).")
     parser.add_argument("--ran-timeout", type=float, default=30.0, help="Per-node RAN startup timeout in seconds.")
     parser.add_argument("--ue-timeout", type=float, default=90.0, help="UE attachment / TUN IP timeout in seconds.")
@@ -414,9 +447,7 @@ def main() -> int:
         verify_prerequisites()
         prepare_clean_state()
 
-        initial_gnb_count = count_occurrences(AMF_LOG_PATH, "Number of gNBs is now 1")
-
-        print("[3/7] Starting OCUDU CU-CP and waiting for NGAP setup...")
+        print("[3/7] Starting OCUDU CU-CP and waiting for NGAP setup with Aether AMF (10.53.1.2:38412)...")
         cu_cp.start()
         started_procs.append(cu_cp)
         wait_until(
@@ -431,10 +462,7 @@ def main() -> int:
                     )
                 )
             )
-            and (
-                count_occurrences(AMF_LOG_PATH, "Number of gNBs is now 1") > initial_gnb_count
-                or has_sctp_estab("ocudu-cu-cp", "10.53.1.2:38412")
-            ),
+            and has_sctp_estab("ocudu-cu-cp", "10.53.1.2:38412"),
             cu_cp,
             args.ran_timeout,
         )

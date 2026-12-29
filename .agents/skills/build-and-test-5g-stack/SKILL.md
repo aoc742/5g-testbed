@@ -38,7 +38,7 @@ Build only the stack that changed (build artifacts and `ccache` persist across r
 
 Start each component in its own terminal (or background session) and wait for handshake logs before starting the next:
 
-1. **CU-CP (`10.53.1.10`)** — wait for NGAP setup success with Open5GS AMF (`10.53.1.2`):
+1. **CU-CP (`10.53.1.10`)** — wait for NGAP setup success with Intel Aether AMF (`10.53.1.2`):
    ```bash
    make run-cu-cp
    ```
@@ -57,10 +57,11 @@ Start each component in its own terminal (or background session) and wait for ha
 
 ## 4. End-to-End Verification
 
-Verify user-plane traffic traverses `duranta-ue` → ZMQ → `ocudu-du` → F1-U (`10.53.2.0/24`) → `ocudu-cu-up` → N3 → `open5gs` UPF (`ogstun`):
+Verify user-plane traffic traverses `duranta-ue` → ZMQ → `ocudu-du` → F1-U (`10.53.2.0/24`) → `ocudu-cu-up` → N3 (`10.53.1.3`) → `aether-upf-bess` → N6 (`10.53.20.3`) → `aether-dn` (`10.53.20.2`):
 
 ```bash
-make ping-test
+make ping-test       # Interactive ping to 10.53.20.2 over oaitun_ue1
+make e2e-baseline    # Fully automated E2E bring-up, ping, and PCAP verification
 ```
 
-Confirm 0% packet loss to `10.45.0.1` and inspect `./logs/` or `./pcaps/` if any handshake fails.
+Confirm 0% packet loss to `10.53.20.2` and inspect `make logs-core`, `./logs/`, or `./pcaps/` if any handshake fails.

@@ -1,0 +1,43 @@
+info:
+  version: 1.0.0
+  description: Aether SD-Core SMF local configuration
+
+configuration:
+  smfDBName: sdcore_smf
+  enableDBStore: false
+  enableUPFAdapter: false
+  enableNrfCaching: true
+  nrfCacheEvictionInterval: 900
+  debugProfilePort: 5001
+  mongodb:
+    name: aether
+    url: mongodb://mongodb:27017/?replicaSet=rs0
+  kafkaInfo:
+    enableKafka: false
+    brokerUri: kafka
+    brokerPort: 9092
+    topicName: sdcore-data-source-smf
+  pfcp:
+    addr: "10.53.10.12"
+  smfName: SMF
+  nrfUri: https://nrf:29510
+  webuiUri: http://webui:5001
+  sbi:
+    scheme: https
+    bindingIPv4: "0.0.0.0"
+    registerIPv4: smf
+    port: 29502
+    tls:
+      pem: /certs/smf/tls.crt
+      key: /certs/smf/tls.key
+  serviceNameList:
+    - nsmf-pdusession
+    - nsmf-event-exposure
+
+logger:
+  SMF:
+    debugLevel: info
+  NsmfPDUSession:
+    debugLevel: info
+  Util:
+    debugLevel: info

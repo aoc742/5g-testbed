@@ -1,5 +1,5 @@
 # OCUDU CU-UP (ocuup) Configuration
-# Terminates E1 (E1AP -> CU-CP), N3/NG-U (GTP-U -> Open5GS UPF), and F1-U (GTP-U -> DU)
+# Terminates E1 (E1AP -> CU-CP), N3/NG-U (GTP-U -> Intel Aether BESS-UPF), and F1-U (GTP-U -> DU)
 
 gnb_id: 411
 gnb_id_bit_length: 22
@@ -14,7 +14,7 @@ cu_up:
       - addrs: 10.53.1.10
         bind_addrs: 10.53.1.11
 
-  # N3 / NG-U interface toward Open5GS UPF (ran_net)
+  # N3 / NG-U interface toward Aether BESS-UPF (ran_net, dynamically signaled via N2/E1)
   ngu:
     socket:
       - bind_addr: 10.53.1.11

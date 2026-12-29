@@ -1,0 +1,475 @@
+# Reusable Intel Aether 5G Core (SD-Core) Compose Stack
+# Included by docker-compose.yml (and IAB Compose files) via Docker Compose `include:`.
+#
+# Architecture (Cloud-Native Microservices + BESS-UPF in AF_PACKET mode):
+#   Control Plane (aether_cp_net 10.53.10.0/24):
+#     - aether-certs         (init)       : Generates shared CA + SBI TLS leaf certs into aether-certs volume
+#     - aether-mongodb       (10.53.10.2) : MongoDB 8.0 single-node replica set (rs0)
+#     - aether-webui         (10.53.10.3) : WebConsole (:5000 REST/UI) + NF Config Service (:5001)
+#     - aether-simapp        (10.53.10.4) : Declarative subscriber, device-group & slice provisioner
+#     - aether-nrf           (10.53.10.5) : Network Repository Function (SBI :29510, OAuth2 token issuer)
+#     - aether-udr           (10.53.10.6) : Unified Data Repository (SBI :29504)
+#     - aether-udm           (10.53.10.7) : Unified Data Management (SBI :29503)
+#     - aether-ausf          (10.53.10.8) : Authentication Server Function (SBI :29509)
+#     - aether-pcf           (10.53.10.9) : Policy Control Function (SBI :29507)
+#     - aether-nssf          (10.53.10.10): Network Slice Selection Function (SBI :29531)
+#     - aether-amf           (10.53.10.11, ran_net 10.53.1.2): N2 NGAP (SCTP :38412) + SBI (:29518)
+#     - aether-smf           (10.53.10.12): Session Management (SBI :29502, N4 PFCP :8805)
+#   User Plane & N6 Data Network:
+#     - aether-upf-bess      (10.53.10.20, ran_net 10.53.1.3 [access], aether_n6_net 10.53.20.3 [core])
+#     - aether-upf-routectl  (shares netns with aether-upf-bess) : Syncs Linux routes/ARP into BESS FIB
+#     - aether-upf-pfcp      (shares netns with aether-upf-bess) : N4 PFCP agent (:8805) -> BESS gRPC (:10514)
+#     - aether-dn            (aether_n6_net 10.53.20.2)          : N6 Data Network router/NAT/iperf3/ping endpoint
+
+x-aether-nf-env: &aether-nf-env
+  GIN_MODE: release
+  GOGC: "200"
+  SSL_CERT_FILE: /certs/ca-bundle.crt
+  SSL_CERT_DIR: /certs
+
+services:
+  aether-certs:
+    build:
+      context: ./docker/aether-dn
+      dockerfile: Dockerfile
+    image: aether-dn:ubuntu24.04
+    container_name: aether-certs
+    entrypoint: ["/usr/local/bin/aether-gen-certs.sh"]
+    volumes:
+      - aether-certs:/certs
+    restart: "no"
+
+  aether-dn:
+    build:
+      context: ./docker/aether-dn
+      dockerfile: Dockerfile
+    image: aether-dn:ubuntu24.04
+    container_name: aether-dn
+    hostname: aether-dn
+    cap_add:
+      - NET_ADMIN
+    sysctls:
+      - net.ipv4.ip_forward=1
+    environment:
+      UE_POOL: ${UE_POOL:-10.45.0.0/16}
+      UPF_CORE_IP: "10.53.20.3"
+    networks:
+      aether_n6_net:
+        ipv4_address: 10.53.20.2
+        aliases:
+          - dn
+    healthcheck:
+      test: ["CMD-SHELL", "ip route show 10.45.0.0/16 | grep -q '10.53.20.3'"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  aether-mongodb:
+    image: mongo:8.0
+    container_name: aether-mongodb
+    hostname: mongodb
+    command: ["mongod", "--bind_ip_all", "--replSet", "rs0"]
+    volumes:
+      - aether-mongo:/data/db
+    networks:
+      aether_cp_net:
+        ipv4_address: 10.53.10.2
+        aliases:
+          - mongodb
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mongosh --quiet --eval 'try { if (rs.status().ok === 1) { quit(0); } } catch (e) {} rs.initiate({_id:\"rs0\", members:[{_id:0, host:\"mongodb:27017\"}]}); quit(rs.status().ok === 1 ? 0 : 1);'",
+        ]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  aether-webui:
+    image: ghcr.io/omec-project/5gc-webui:rel-3.1.7
+    container_name: aether-webui
+    hostname: webui
+    depends_on:
+      aether-certs:
+        condition: service_completed_successfully
+      aether-mongodb:
+        condition: service_healthy
+    environment:
+      <<: *aether-nf-env
+    command: ["webconsole", "-cfg", "/opt/webuicfg.yaml"]
+    volumes:
+      - ./configs/aether/webuicfg.yaml:/opt/webuicfg.yaml:ro
+      - aether-certs:/certs:ro
+    networks:
+      aether_cp_net:
+        ipv4_address: 10.53.10.3
+        aliases:
+          - webui
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 5000 && nc -z 127.0.0.1 5001"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  aether-simapp:
+    image: ghcr.io/omec-project/simapp:rel-1.10.2
+    container_name: aether-simapp
+    hostname: simapp
+    depends_on:
+      aether-webui:
+        condition: service_healthy
+    environment:
+      <<: *aether-nf-env
+    command: ["simapp", "-cfg", "/opt/simapp.yaml"]
+    volumes:
+      - ./configs/aether/simapp.yaml:/opt/simapp.yaml:ro
+      - aether-certs:/certs:ro
+    networks:
+      aether_cp_net:
+        ipv4_address: 10.53.10.4
+        aliases:
+          - simapp
+
+  aether-nrf:
+    image: ghcr.io/omec-project/5gc-nrf:rel-3.1.4
+    container_name: aether-nrf
+    hostname: nrf
+    depends_on:
+      aether-certs:
+        condition: service_completed_successfully
+      aether-mongodb:
+        condition: service_healthy
+      aether-webui:
+        condition: service_healthy
+    environment:
+      <<: *aether-nf-env
+      POD_IP: "10.53.10.5"
+    command: ["nrf", "-cfg", "/opt/nrfcfg.yaml"]
+    volumes:
+      - ./configs/aether/nrfcfg.yaml:/opt/nrfcfg.yaml:ro
+      - aether-certs:/certs:ro
+    networks:
+      aether_cp_net:
+        ipv4_address: 10.53.10.5
+        aliases:
+          - nrf
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 29510"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  aether-udr:
+    image: ghcr.io/omec-project/5gc-udr:rel-3.1.3
+    container_name: aether-udr
+    hostname: udr
+    depends_on:
+      aether-nrf:
+        condition: service_healthy
+    environment:
+      <<: *aether-nf-env
+      POD_IP: "10.53.10.6"
+    command: ["udr", "-cfg", "/opt/udrcfg.yaml"]
+    volumes:
+      - ./configs/aether/udrcfg.yaml:/opt/udrcfg.yaml:ro
+      - aether-certs:/certs:ro
+    networks:
+      aether_cp_net:
+        ipv4_address: 10.53.10.6
+        aliases:
+          - udr
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 29504"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  aether-udm:
+    image: ghcr.io/omec-project/5gc-udm:rel-3.1.3
+    container_name: aether-udm
+    hostname: udm
+    depends_on:
+      aether-nrf:
+        condition: service_healthy
+      aether-udr:
+        condition: service_healthy
+    environment:
+      <<: *aether-nf-env
+      POD_IP: "10.53.10.7"
+    command: ["udm", "-cfg", "/opt/udmcfg.yaml"]
+    volumes:
+      - ./configs/aether/udmcfg.yaml:/opt/udmcfg.yaml:ro
+      - aether-certs:/certs:ro
+    networks:
+      aether_cp_net:
+        ipv4_address: 10.53.10.7
+        aliases:
+          - udm
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 29503"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  aether-ausf:
+    image: ghcr.io/omec-project/5gc-ausf:rel-3.1.3
+    container_name: aether-ausf
+    hostname: ausf
+    depends_on:
+      aether-nrf:
+        condition: service_healthy
+      aether-udm:
+        condition: service_healthy
+    environment:
+      <<: *aether-nf-env
+      POD_IP: "10.53.10.8"
+    command: ["ausf", "-cfg", "/opt/ausfcfg.yaml"]
+    volumes:
+      - ./configs/aether/ausfcfg.yaml:/opt/ausfcfg.yaml:ro
+      - aether-certs:/certs:ro
+    networks:
+      aether_cp_net:
+        ipv4_address: 10.53.10.8
+        aliases:
+          - ausf
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 29509"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  aether-pcf:
+    image: ghcr.io/omec-project/5gc-pcf:rel-3.2.4
+    container_name: aether-pcf
+    hostname: pcf
+    depends_on:
+      aether-nrf:
+        condition: service_healthy
+      aether-udr:
+        condition: service_healthy
+    environment:
+      <<: *aether-nf-env
+      POD_IP: "10.53.10.9"
+    command: ["pcf", "-cfg", "/opt/pcfcfg.yaml"]
+    volumes:
+      - ./configs/aether/pcfcfg.yaml:/opt/pcfcfg.yaml:ro
+      - aether-certs:/certs:ro
+    networks:
+      aether_cp_net:
+        ipv4_address: 10.53.10.9
+        aliases:
+          - pcf
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 29507"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  aether-nssf:
+    image: ghcr.io/omec-project/5gc-nssf:rel-3.1.3
+    container_name: aether-nssf
+    hostname: nssf
+    depends_on:
+      aether-nrf:
+        condition: service_healthy
+    environment:
+      <<: *aether-nf-env
+      POD_IP: "10.53.10.10"
+    command: ["nssf", "-cfg", "/opt/nssfcfg.yaml"]
+    volumes:
+      - ./configs/aether/nssfcfg.yaml:/opt/nssfcfg.yaml:ro
+      - aether-certs:/certs:ro
+    networks:
+      aether_cp_net:
+        ipv4_address: 10.53.10.10
+        aliases:
+          - nssf
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 29531"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  aether-upf-bess:
+    image: ghcr.io/omec-project/upf-bess:rel-2.7.2
+    container_name: aether-upf-bess
+    hostname: upf
+    depends_on:
+      aether-dn:
+        condition: service_healthy
+    cap_add:
+      - IPC_LOCK
+      - SYS_NICE
+      - NET_ADMIN
+      - NET_RAW
+    environment:
+      UPF_ACCESS_IP: "10.53.1.3"
+      UPF_CORE_IP: "10.53.20.3"
+      UPF_CORE_GW: "10.53.20.2"
+      CU_UP_N3_IP: "10.53.1.11"
+    entrypoint: ["bash", "/etc/bess/conf/bess-entrypoint.sh"]
+    volumes:
+      - ./docker/aether-upf/bess-entrypoint.sh:/etc/bess/conf/bess-entrypoint.sh:ro
+      - ./configs/aether/upf.jsonc:/opt/bess/bessctl/conf/upf.jsonc:ro
+      - aether-upf-share:/pod-share
+    networks:
+      aether_cp_net:
+        ipv4_address: 10.53.10.20
+        aliases:
+          - upf
+          - aether-upf
+      ran_net:
+        ipv4_address: 10.53.1.3
+        aliases:
+          - upf-n3
+      aether_n6_net:
+        ipv4_address: 10.53.20.3
+        aliases:
+          - upf-n6
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/bess-ready"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  aether-upf-routectl:
+    image: ghcr.io/omec-project/upf-pfcp:rel-2.7.2
+    container_name: aether-upf-routectl
+    network_mode: "service:aether-upf-bess"
+    depends_on:
+      aether-upf-bess:
+        condition: service_healthy
+    cap_add:
+      - NET_ADMIN
+    entrypoint: ["/bin/routectl"]
+    command: ["-config", "/tmp/conf/upf.jsonc", "-http", ":8081"]
+    volumes:
+      - ./configs/aether/upf.jsonc:/tmp/conf/upf.jsonc:ro
+      - aether-upf-share:/pod-share
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/status >/dev/null 2>&1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  aether-upf-pfcp:
+    image: ghcr.io/omec-project/upf-pfcp:rel-2.7.2
+    container_name: aether-upf-pfcp
+    network_mode: "service:aether-upf-bess"
+    depends_on:
+      aether-upf-bess:
+        condition: service_healthy
+      aether-upf-routectl:
+        condition: service_healthy
+    entrypoint: ["/bin/pfcpiface"]
+    command: ["-config", "/tmp/conf/upf.jsonc"]
+    volumes:
+      - ./configs/aether/upf.jsonc:/tmp/conf/upf.jsonc:ro
+      - aether-upf-share:/pod-share
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/metrics >/dev/null 2>&1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  aether-smf:
+    image: ghcr.io/omec-project/5gc-smf:rel-4.3.7
+    container_name: aether-smf
+    hostname: smf
+    depends_on:
+      aether-nrf:
+        condition: service_healthy
+      aether-pcf:
+        condition: service_healthy
+      aether-udm:
+        condition: service_healthy
+      aether-upf-pfcp:
+        condition: service_healthy
+    environment:
+      <<: *aether-nf-env
+      POD_IP: "10.53.10.12"
+      PFCP_PORT_UPF: "8805"
+    command: ["smf", "-cfg", "/opt/smfcfg.yaml", "-uerouting", "/opt/uerouting.yaml"]
+    volumes:
+      - ./configs/aether/smfcfg.yaml:/opt/smfcfg.yaml:ro
+      - ./configs/aether/uerouting.yaml:/opt/uerouting.yaml:ro
+      - aether-certs:/certs:ro
+    networks:
+      aether_cp_net:
+        ipv4_address: 10.53.10.12
+        aliases:
+          - smf
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 29502"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  aether-amf:
+    image: ghcr.io/omec-project/5gc-amf:rel-3.3.4
+    container_name: aether-amf
+    hostname: amf
+    depends_on:
+      aether-nrf:
+        condition: service_healthy
+      aether-ausf:
+        condition: service_healthy
+      aether-udm:
+        condition: service_healthy
+      aether-pcf:
+        condition: service_healthy
+      aether-nssf:
+        condition: service_healthy
+      aether-smf:
+        condition: service_healthy
+    environment:
+      <<: *aether-nf-env
+      POD_IP: "10.53.10.11"
+    command: ["amf", "-cfg", "/opt/amfcfg.yaml"]
+    volumes:
+      - ./configs/aether/amfcfg.yaml:/opt/amfcfg.yaml:ro
+      - aether-certs:/certs:ro
+    networks:
+      aether_cp_net:
+        ipv4_address: 10.53.10.11
+        aliases:
+          - amf
+      ran_net:
+        ipv4_address: 10.53.1.2
+        aliases:
+          - aether-amf
+    healthcheck:
+      # Use SBI TCP check (not /healthz on :9089, which reports 503 after all gNBs disconnect)
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 29518"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+networks:
+  ran_net:
+    name: ocudu_ran_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.53.1.0/24
+          gateway: 10.53.1.1
+  aether_cp_net:
+    name: aether_cp_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.53.10.0/24
+          gateway: 10.53.10.1
+  aether_n6_net:
+    name: aether_n6_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.53.20.0/24
+          gateway: 10.53.20.1
+
+volumes:
+  aether-mongo:
+  aether-certs:
+  aether-upf-share:

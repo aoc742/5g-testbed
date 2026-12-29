@@ -1,8 +1,8 @@
 name: ocudu-duranta-5g
 
 # Phase 8 NR-DC Simultaneous Dual-Parent IAB-MT Backhaul Stack (REQ-IAB-NRDC-001)
-# Lean 10-container Inter-Donor MN/SN SCG topology (omits unused cu-up-2):
-#   - open5gs       (10.53.1.2)              - 5G Core (AMF/SMF/UPF/MongoDB)
+# Lean Inter-Donor MN/SN SCG topology (omits unused cu-up-2):
+#   - Intel Aether 5GC (included from docker-compose.aether-core.yml; AMF 10.53.1.2, UPF 10.53.1.3, DN 10.53.20.2)
 #   - cu-cp-1       (10.53.1.10)             - F1-terminating MN Donor-CU 1 (gnb_id=411, N2/E1/Xn-C/F1-C)
 #   - cu-up-1       (10.53.1.11, 10.53.2.11) - MN Donor-CU-UP 1 (E1/N3/F1-U)
 #   - donor-du-1    (10.53.1.12, 10.53.2.12) - MCG Donor-DU 1 (PCI=1, bap=0x001, ocudubap0 10.53.3.1/24)
@@ -14,6 +14,9 @@ name: ocudu-duranta-5g
 #   - access-ue-1   (10.53.1.21)             - Standard Access UE under IAB-DU-1 (IMSI 001010123456781)
 #
 # NOTE: Zero CAP_SYS_NICE — all OCUDU & Duranta RT hooks degrade gracefully on EPERM.
+
+include:
+  - docker-compose.aether-core.yml
 
 x-ocudu-common: &ocudu-common
   image: ocudu-dev:ubuntu24.04
@@ -37,42 +40,14 @@ x-ocudu-common: &ocudu-common
     - ocudu-ccache:/ccache
 
 services:
-  open5gs:
-    image: open5gs-dev:ubuntu24.04
-    container_name: open5gs
-    hostname: open5gs
-    cap_add:
-      - NET_ADMIN
-    devices:
-      - /dev/net/tun:/dev/net/tun
-    sysctls:
-      - net.ipv4.ip_forward=1
-    environment:
-      UE_IMSI: ${UE_IMSI:-001010123456780}
-      UE_KEY: ${UE_KEY:-00112233445566778899aabbccddeeff}
-      UE_OPC: ${UE_OPC:-63bfa50ee6523365ff14c1f45f88737d}
-      UE_APN: ${UE_APN:-internet}
-    volumes:
-      - ./configs/open5gs/amf.yaml:/etc/open5gs/amf.yaml:ro
-      - ./configs/open5gs/smf.yaml:/etc/open5gs/smf.yaml:ro
-      - ./configs/open5gs/upf.yaml:/etc/open5gs/upf.yaml:ro
-      - ./logs:/logs
-      - open5gs-mongo:/var/lib/mongodb
-    networks:
-      ran_net:
-        ipv4_address: 10.53.1.2
-    healthcheck:
-      test: ["CMD-SHELL", "pgrep -x open5gs-amfd && pgrep -x open5gs-upfd"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
   cu-cp-1:
     <<: *ocudu-common
     container_name: cu-cp-1
     hostname: cu-cp-1
     depends_on:
-      open5gs:
+      aether-amf:
+        condition: service_healthy
+      aether-upf-pfcp:
         condition: service_healthy
     sysctls:
       net.sctp.addip_enable: "1"
@@ -139,7 +114,9 @@ services:
     container_name: cu-cp-2
     hostname: cu-cp-2
     depends_on:
-      open5gs:
+      aether-amf:
+        condition: service_healthy
+      aether-upf-pfcp:
         condition: service_healthy
     environment:
       RUN_MODE: ${RUN_MODE:-dev}
@@ -327,7 +304,6 @@ networks:
           gateway: 10.53.2.1
 
 volumes:
-  open5gs-mongo:
   ocudu-build:
   ocudu-ccache:
   duranta-build:

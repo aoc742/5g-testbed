@@ -1,0 +1,31 @@
+info:
+  version: 1.0.0
+  description: Aether SD-Core NRF local configuration
+
+configuration:
+  MongoDBName: aether
+  MongoDBUrl: mongodb://mongodb:27017/?replicaSet=rs0
+  mongodb:
+    name: aether
+    url: mongodb://mongodb:27017/?replicaSet=rs0
+  mongoDBStreamEnable: false
+  nfProfileExpiryEnable: true
+  nfKeepAliveTime: 60
+  webuiUri: http://webui:5001
+  sbi:
+    scheme: https
+    bindingIPv4: "0.0.0.0"
+    registerIPv4: nrf
+    port: 29510
+    tls:
+      pem: /certs/nrf/tls.crt
+      key: /certs/nrf/tls.key
+  serviceNameList:
+    - nnrf-nfm
+    - nnrf-disc
+
+logger:
+  NRF:
+    debugLevel: info
+  Util:
+    debugLevel: info

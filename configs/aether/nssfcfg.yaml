@@ -1,0 +1,32 @@
+info:
+  version: 1.0.0
+  description: Aether SD-Core NSSF local configuration
+
+configuration:
+  nssfName: NSSF
+  nrfUri: https://nrf:29510
+  webuiUri: http://webui:5001
+  sbi:
+    scheme: https
+    bindingIPv4: "0.0.0.0"
+    registerIPv4: nssf
+    port: 29531
+    tls:
+      pem: /certs/nssf/tls.crt
+      key: /certs/nssf/tls.key
+  serviceNameList:
+    - nnssf-nsselection
+    - nnssf-nssaiavailability
+  nsiList:
+    - snssai:
+        sst: 1
+        sd: "010203"
+      nsiInformationList:
+        - nrfId: https://nrf:29510/nnrf-nfm/v1/nf-instances
+          nsiId: 22
+
+logger:
+  NSSF:
+    debugLevel: info
+  Util:
+    debugLevel: info

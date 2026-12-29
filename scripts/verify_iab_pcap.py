@@ -33,7 +33,7 @@ PROFILES: dict[str, list[PcapAssertion]] = {
             pcap_glob="*ngap*.pcap",
             display_filter="ngap.procedureCode == 21",
             min_packets=1,
-            description="NGSetup handshake between OCUDU CU-CP and Open5GS AMF",
+            description="NGSetup handshake between OCUDU CU-CP and 5GC AMF",
         ),
         PcapAssertion(
             req_id="REQ-IAB-SIM-001",

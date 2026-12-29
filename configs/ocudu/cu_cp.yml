@@ -1,5 +1,5 @@
 # OCUDU CU-CP (ocucp) Configuration
-# Terminates N2 (NGAP -> Open5GS AMF), E1 (E1AP -> CU-UP), and F1-C (F1AP -> DU)
+# Terminates N2 (NGAP -> Intel Aether SD-Core AMF), E1 (E1AP -> CU-UP), and F1-C (F1AP -> DU)
 
 gnb_id: 411
 gnb_id_bit_length: 22
@@ -8,7 +8,7 @@ cu_cp:
   request_pdu_session_timeout: 40
   inactivity_timer: 7200
 
-  # N2 interface toward Open5GS AMF (SCTP port 38412)
+  # N2 interface toward Aether SD-Core AMF (SCTP port 38412)
   amf:
     addr: 10.53.1.2
     port: 38412
@@ -19,6 +19,7 @@ cu_cp:
           - plmn: "00101"
             tai_slice_support_list:
               - sst: 1
+                sd: 66051  # 0x010203 (required by Intel Aether SD-Core)
 
   # E1 interface toward OCUDU CU-UP (SCTP)
   e1ap:

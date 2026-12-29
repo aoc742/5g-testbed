@@ -19,13 +19,13 @@ PROFILE ?= phase0-baseline
 PCAP_FLAGS ?=
 
 help:
-	@echo "OCUDU (CU-CP/CU-UP/DU) + Duranta UE + Open5GS Dev Workspace"
+	@echo "OCUDU (CU-CP/CU-UP/DU) + Duranta UE + Intel Aether 5G Core (SD-Core) Dev Workspace"
 	@echo ""
 	@echo "First-time setup:"
 	@echo "  make env            Create .env from .env.example"
 	@echo "  make clone          Clone OCUDU and Duranta repos into ./src/"
-	@echo "  make images         Build the 3 dev container images (open5gs, ocudu-dev, duranta-ue-dev)"
-	@echo "  make up             Start all 5 containers (Open5GS running, RAN/UE in dev mode)"
+	@echo "  make images         Build local dev container images (aether-dn, ocudu-dev, duranta-ue-dev)"
+	@echo "  make up             Start Aether 5GC + ZMQ broker + RAN/UE dev containers"
 	@echo "  make check-sctp     Verify WSL2 kernel SCTP support inside Docker"
 	@echo "  make build-all      Compile OCUDU (ocucp/ocuup/odu) and Duranta (nr-uesoftmodem)"
 	@echo ""
@@ -34,15 +34,15 @@ help:
 	@echo "  make build-duranta  Rebuild nr-uesoftmodem + oai_zmqdevif inside duranta-ue"
 	@echo ""
 	@echo "Run split 5G SA stack (in separate terminals, in order):"
-	@echo "  1. make run-cu-cp   Start OCUDU CU-CP (N2 + E1 + F1-C)"
-	@echo "  2. make run-cu-up   Start OCUDU CU-UP (E1 + N3 + F1-U)"
+	@echo "  1. make run-cu-cp   Start OCUDU CU-CP (N2 -> Aether AMF + E1 + F1-C)"
+	@echo "  2. make run-cu-up   Start OCUDU CU-UP (E1 + N3 -> Aether BESS-UPF + F1-U)"
 	@echo "  3. make run-du      Start OCUDU DU    (F1-C + F1-U + ZMQ)"
 	@echo "  4. make run-ue      Start Duranta UE  (ZMQ -> oaitun_ue1)"
-	@echo "  5. make ping-test   Ping Open5GS UPF (10.45.0.1) over UE PDU session"
+	@echo "  5. make ping-test   Ping Aether N6 Data Network (10.53.20.2) over UE PDU session"
 	@echo ""
 	@echo "Interactive shells / debugging:"
-	@echo "  make shell-core | shell-cu-cp | shell-cu-up | shell-du | shell-ue"
-	@echo "  make logs-core      Tail Open5GS AMF/SMF/UPF logs"
+	@echo "  make shell-core | shell-upf | shell-cu-cp | shell-cu-up | shell-du | shell-ue"
+	@echo "  make logs-core      Tail Aether AMF, SMF, UPF (PFCP/BESS), and SIMApp logs"
 	@echo "  make down           Stop containers (preserves build/ccache volumes)"
 
 env:
@@ -78,7 +78,7 @@ ps:
 	$(COMPOSE) ps
 
 check-sctp:
-	docker exec open5gs checksctp
+	docker exec aether-dn checksctp
 
 build-ocudu:
 	docker exec $(DOCKER_TTY) ocudu-cu-cp ocudu-dev build
@@ -205,13 +205,16 @@ run-ue:
 	docker exec -it duranta-ue duranta-dev run
 
 logs-core:
-	$(COMPOSE) logs -f open5gs
+	$(COMPOSE) logs -f aether-amf aether-smf aether-upf-pfcp aether-upf-bess aether-simapp
 
 ping-test:
-	docker exec $(DOCKER_TTY) duranta-ue bash -lc "ip -4 addr show oaitun_ue1 && ping -I oaitun_ue1 -c 5 10.45.0.1"
+	docker exec $(DOCKER_TTY) duranta-ue bash -lc "ip -4 addr show oaitun_ue1 && ping -I oaitun_ue1 -c 5 10.53.20.2"
 
 shell-core:
-	docker exec -it open5gs bash
+	docker exec -it aether-dn bash
+
+shell-upf:
+	docker exec -it aether-upf-bess bash
 
 shell-cu-cp:
 	docker exec -it ocudu-cu-cp bash

@@ -1,0 +1,18 @@
+info:
+  version: 1.0.0
+  description: Aether SD-Core WebUI / ConfigPod local configuration
+
+configuration:
+  enableAuthentication: false
+  spec-compliant-sdf: false
+  mongodb:
+    name: aether
+    url: mongodb://mongodb:27017/?replicaSet=rs0
+    authKeysDbName: authentication
+    authUrl: mongodb://mongodb:27017/?replicaSet=rs0
+
+logger:
+  WEBUI:
+    debugLevel: info
+  Util:
+    debugLevel: info

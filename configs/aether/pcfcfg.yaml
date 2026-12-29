@@ -1,0 +1,37 @@
+info:
+  version: 1.0.0
+  description: Aether SD-Core PCF local configuration
+
+configuration:
+  pcfName: PCF
+  nrfUri: https://nrf:29510
+  webuiUri: http://webui:5001
+  mongodb:
+    name: aether
+    url: mongodb://mongodb:27017/?replicaSet=rs0
+  sbi:
+    scheme: https
+    bindingIPv4: "0.0.0.0"
+    registerIPv4: pcf
+    port: 29507
+    tls:
+      pem: /certs/pcf/tls.crt
+      key: /certs/pcf/tls.key
+  defaultBdtRefId: BdtPolicyId-
+  enableNrfCaching: true
+  nrfCacheEvictionInterval: 900
+  serviceList:
+    - serviceName: npcf-am-policy-control
+    - serviceName: npcf-smpolicycontrol
+      suppFeat: 3fff
+    - serviceName: npcf-bdtpolicycontrol
+    - serviceName: npcf-policyauthorization
+      suppFeat: 3
+    - serviceName: npcf-eventexposure
+    - serviceName: npcf-ue-policy-control
+
+logger:
+  PCF:
+    debugLevel: info
+  Util:
+    debugLevel: info

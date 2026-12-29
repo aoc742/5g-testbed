@@ -67,6 +67,7 @@ cell_cfg:
     ta_outlier_detection_zscore_threshold: 0.0
   slicing:
     - sst: 1
+      sd: 66051  # 0x010203 (required by Intel Aether SD-Core)
   iab:
     iab_support: true
     mobile_iab_support: false

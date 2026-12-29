@@ -50,6 +50,7 @@ cell_cfg:
     mcs_table: qam64
   slicing:
     - sst: 1
+      sd: 66051  # 0x010203 (required by Intel Aether SD-Core)
   iab:
     iab_support: false
     mobile_iab_support: false

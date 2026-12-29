@@ -11,9 +11,9 @@ description: >-
 
 All components write logs directly to `./logs/` on the host:
 
-| Layer / Interface | Log File(s) | What to Look For |
+| Layer / Interface | Log Source | What to Look For |
 | :--- | :--- | :--- |
-| Core (N2 / N11 / N4) | `logs/open5gs/amf.log`, `smf.log`, `upf.log` | `gNB-N2 accepted`, `Registration complete`, `PDU Session Establishment` |
+| Core (N2 / SBI / N4 / UPF) | `make logs-core` (`docker logs aether-{amf,smf,upf-pfcp,upf-bess,upf-routectl,simapp}`) | `send NG-Setup response`, `handle PDU Session Resource Setup Response`, `association setup done` |
 | CU-CP (N2 / E1 / F1-C) | `logs/ocudu/cu_cp.log` | NG Setup, E1 Setup, F1 Setup, RRC Setup / Security Mode |
 | CU-UP (E1 / F1-U / N3) | `logs/ocudu/cu_up.log` | E1 Bearer Context Setup, GTP-U tunnel bindings |
 | DU (F1-C / F1-U / PHY) | `logs/ocudu/du.log` | F1 Setup, RACH/PRACH detection, PDSCH/PUSCH CRC |
@@ -37,7 +37,9 @@ docker exec ocudu-du tcpdump -ni any host 10.53.2.11 and udp port 2152
   - Verify `tx_port` / `rx_port` mirror `tx_channels` / `rx_channels` (`4556` DU→UE, `4557` UE→DU).
   - Verify Band n78 frequency (`dl_arfcn: 632628` == `C = 3489420000L;`) and sample rate (`23.04 Msps` == `E = 1` at 20 MHz / 30 kHz SCS).
   - Wait 2 seconds after stopping `odu` / `nr-uesoftmodem` before restarting so ZMQ TCP sockets release cleanly.
-- **Registration Rejected (Auth/PLMN mismatch):** Compare `UE_IMSI`, `UE_KEY`, `UE_OPC` in `.env` against `configs/duranta/ue_zmq.conf`, and `PLMN=00101` / `TAC=7` / `SST=1` across `configs/open5gs/amf.yaml`, `configs/ocudu/cu_cp.yml`, and `configs/ocudu/du_zmq.yml`.
+- **Registration Rejected (`allowed nssai list is nil` or Auth/PLMN mismatch):** Verify `configs/aether/simapp.yaml` matches `configs/duranta/ue_*.conf` (`IMSI`, `K`, `OPc`), and confirm `PLMN=00101` / `TAC=7` / `SST=1` / **`SD=0x010203`** (`66051` in OCUDU, `"010203"` in Aether `simapp.yaml` & `nssfcfg.yaml`) are aligned across Core, CU-CP, DU, and UE.
+- **AMF `state mismatch` at `DeregistrationInitiated` on rerun:** Run `docker compose restart aether-amf` (done automatically by `make e2e-baseline`) to clear stale in-memory UE FSM state.
+- **No N3/N6 data-plane replies from `10.53.20.2`:** Check `docker logs aether-upf-routectl` to verify BESS learned MACs for `10.53.1.11` (`ocudu-cu-up` on `access`) and `10.53.20.2` (`aether-dn` on `core`), and verify `aether-dn` has route `10.45.0.0/16 via 10.53.20.3`.
 
 ## 4. Interactive `gdb` Debugging
 

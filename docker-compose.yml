@@ -1,11 +1,20 @@
 name: ocudu-duranta-5g
 
-# 5-Container 5G SA Split Development Stack:
-#   1. open5gs     (10.53.1.2)                - 5G Core (AMF/SMF/UPF/NRF/AUSF/UDM/UDR/PCF/BSF/NSSF/SCP + MongoDB)
-#   2. ocudu-cu-cp (10.53.1.10)               - OCUDU CU Control Plane (ocucp): N2 (SCTP), E1AP (SCTP), F1AP (SCTP)
-#   3. ocudu-cu-up (10.53.1.11, 10.53.2.11)   - OCUDU CU User Plane (ocuup):    E1AP (SCTP), N3/NG-U (UDP), F1-U (UDP)
-#   4. ocudu-du    (10.53.1.12, 10.53.2.12)   - OCUDU Distributed Unit (odu):   F1AP (SCTP), F1-U (UDP), ZMQ RF (TCP)
-#   5. duranta-ue  (10.53.1.20)               - Duranta OAI 5G NR UE:           ZMQ RF (TCP), oaitun_ue1 (TUN)
+# 5G SA Split Development Stack with Intel Aether 5G Core (SD-Core):
+#   Core (included from docker-compose.aether-core.yml):
+#     - aether-amf      (10.53.1.2,  10.53.10.11) - N2 NGAP (SCTP :38412), SBI (:29518)
+#     - aether-upf-bess (10.53.1.3,  10.53.20.3)  - BESS-UPF (AF_PACKET N3/N6) + pfcpiface + routectl
+#     - aether-dn       (10.53.20.2)              - N6 Data Network gateway / NAT / ping & iperf3 endpoint
+#     - aether-{mongodb,webui,simapp,nrf,udr,udm,ausf,pcf,nssf,smf} (10.53.10.0/24)
+#   RAN & UE:
+#     - ocudu-cu-cp     (10.53.1.10)              - OCUDU CU Control Plane (ocucp): N2, E1AP, F1AP
+#     - ocudu-cu-up     (10.53.1.11, 10.53.2.11)  - OCUDU CU User Plane (ocuup):    E1AP, N3/NG-U, F1-U
+#     - ocudu-du        (10.53.1.12, 10.53.2.12)  - OCUDU Distributed Unit (odu):   F1AP, F1-U, ZMQ RF
+#     - zmq-rf-broker   (10.53.1.15)              - ZeroMQ Virtual RF Broker
+#     - duranta-ue      (10.53.1.20)              - Duranta OAI 5G NR UE:           ZMQ RF, oaitun_ue1
+
+include:
+  - docker-compose.aether-core.yml
 
 x-ocudu-common: &ocudu-common
   build:
@@ -33,45 +42,14 @@ x-ocudu-common: &ocudu-common
     - ocudu-ccache:/ccache
 
 services:
-  open5gs:
-    build:
-      context: ./docker/open5gs
-      dockerfile: Dockerfile
-    image: open5gs-dev:ubuntu24.04
-    container_name: open5gs
-    hostname: open5gs
-    cap_add:
-      - NET_ADMIN
-    devices:
-      - /dev/net/tun:/dev/net/tun
-    sysctls:
-      - net.ipv4.ip_forward=1
-    environment:
-      UE_IMSI: ${UE_IMSI:-001010123456780}
-      UE_KEY: ${UE_KEY:-00112233445566778899aabbccddeeff}
-      UE_OPC: ${UE_OPC:-63bfa50ee6523365ff14c1f45f88737d}
-      UE_APN: ${UE_APN:-internet}
-    volumes:
-      - ./configs/open5gs/amf.yaml:/etc/open5gs/amf.yaml:ro
-      - ./configs/open5gs/smf.yaml:/etc/open5gs/smf.yaml:ro
-      - ./configs/open5gs/upf.yaml:/etc/open5gs/upf.yaml:ro
-      - ./logs:/logs
-      - open5gs-mongo:/var/lib/mongodb
-    networks:
-      ran_net:
-        ipv4_address: 10.53.1.2
-    healthcheck:
-      test: ["CMD-SHELL", "pgrep -x open5gs-amfd && pgrep -x open5gs-upfd"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
   ocudu-cu-cp:
     <<: *ocudu-common
     container_name: ocudu-cu-cp
     hostname: ocudu-cu-cp
     depends_on:
-      open5gs:
+      aether-amf:
+        condition: service_healthy
+      aether-upf-pfcp:
         condition: service_healthy
     environment:
       RUN_MODE: ${RUN_MODE:-dev}
@@ -208,7 +186,6 @@ networks:
           gateway: 10.53.2.1
 
 volumes:
-  open5gs-mongo:
   ocudu-build:
   ocudu-ccache:
   duranta-build:

@@ -1,0 +1,28 @@
+info:
+  version: 1.0.0
+  description: Aether SD-Core UDR local configuration
+
+configuration:
+  nrfUri: https://nrf:29510
+  webuiUri: http://webui:5001
+  mongodb:
+    name: aether
+    url: mongodb://mongodb:27017/?replicaSet=rs0
+    authKeysDbName: authentication
+    authUrl: mongodb://mongodb:27017/?replicaSet=rs0
+  sbi:
+    scheme: https
+    bindingIPv4: "0.0.0.0"
+    registerIPv4: udr
+    port: 29504
+    tls:
+      pem: /certs/udr/tls.crt
+      key: /certs/udr/tls.key
+
+logger:
+  UDR:
+    debugLevel: info
+  NudrDataRepository:
+    debugLevel: info
+  Util:
+    debugLevel: info

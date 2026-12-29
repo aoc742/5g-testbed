@@ -1,0 +1,103 @@
+info:
+  version: 1.0.0
+  description: Aether SD-Core AMF local configuration
+
+configuration:
+  amfDBName: sdcore_amf
+  enableDBStore: false
+  enableSctpLb: false
+  enableNrfCaching: true
+  nrfCacheEvictionInterval: 900
+  debugProfilePort: 5001
+  mongodb:
+    name: aether
+    url: mongodb://mongodb:27017/?replicaSet=rs0
+  kafkaInfo:
+    enableKafka: false
+    brokerUri: kafka
+    brokerPort: 9092
+    topicName: sdcore-data-source-amf
+  ngapIpList:
+    - "10.53.1.2"
+  ngappPort: 38412
+  sctpGrpcPort: 9000
+  amfName: Aether-AMF
+  amfId: cafe00
+  nrfUri: https://nrf:29510
+  webuiUri: http://webui:5001
+  sbi:
+    scheme: https
+    bindingIPv4: "0.0.0.0"
+    registerIPv4: amf
+    port: 29518
+    tls:
+      pem: /certs/amf/tls.crt
+      key: /certs/amf/tls.key
+  serviceNameList:
+    - namf-comm
+    - namf-evts
+    - namf-mt
+    - namf-loc
+    - namf-oam
+  supportDnnList:
+    - internet
+  security:
+    integrityOrder:
+      - NIA2
+      - NIA1
+      - NIA0
+    cipheringOrder:
+      - NEA0
+      - NEA1
+      - NEA2
+  networkName:
+    full: Aether5G-OCUDU
+    short: Aether5G
+  networkFeatureSupport5GS:
+    enable: true
+    imsVoPS: 0
+    emc: 0
+    emf: 0
+    iwkN26: 0
+    mpsi: 0
+    emcN3: 0
+    mcsi: 0
+  t3502Value: 720
+  t3512Value: 3600
+  non3gppDeregistrationTimerValue: 3240
+  t3513:
+    enable: true
+    expireTime: 6s
+    maxRetryTimes: 4
+  t3522:
+    enable: true
+    expireTime: 6s
+    maxRetryTimes: 4
+  t3550:
+    enable: true
+    expireTime: 6s
+    maxRetryTimes: 4
+  t3560:
+    enable: true
+    expireTime: 6s
+    maxRetryTimes: 4
+  t3565:
+    enable: true
+    expireTime: 6s
+    maxRetryTimes: 4
+  telemetry:
+    enabled: false
+
+logger:
+  AMF:
+    debugLevel: info
+  NAS:
+    debugLevel: info
+  NGAP:
+    debugLevel: info
+  NamfCommunication:
+    debugLevel: info
+  NamfEventExposure:
+    debugLevel: info
+  Util:
+    debugLevel: info

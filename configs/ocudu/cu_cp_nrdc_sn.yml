@@ -65,6 +65,7 @@ cu_cp:
           - plmn: "00101"
             tai_slice_support_list:
               - sst: 1
+                sd: 66051  # 0x010203 (required by Intel Aether SD-Core)
 
   # E1 interface bind (no local CU-UP attached on non-F1-terminating SN)
   e1ap:
