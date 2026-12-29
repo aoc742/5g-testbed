@@ -7,7 +7,8 @@ COMPOSE := docker compose
         verify-phase3 verify-phase4 verify-phase5 phase6-2hop verify-phase6 phase7-tdd phase7-miab verify-phase7 phase8-nrdc verify-phase8 verify-ota-hil phase9-ota-sec verify-phase9 status-all commit-phase push-all \
         run-cu-cp run-cu-up run-du run-ue \
         logs-core ping-test \
-        shell-core shell-cu-cp shell-cu-up shell-du shell-ue
+        shell-core shell-upf shell-cu-cp shell-cu-up shell-du shell-ue \
+        dapp-bootstrap dapp-build dapp-plots dapp-deck dapp-profiles
 
 DOCKER_TTY := $(shell test -t 0 && echo -it)
 BUILD_JOBS ?= 6
@@ -227,3 +228,26 @@ shell-du:
 
 shell-ue:
 	docker exec -it duranta-ue bash
+
+# =============================================================================
+# DeepSig OCUDU AI-RAN Beam Nulling & Interference Cancellation dApp Targets
+# =============================================================================
+dapp-bootstrap:
+	@./scripts/bootstrap_dapp_sdk.sh
+
+dapp-build:
+	@./scripts/bootstrap_dapp_sdk.sh --skip-sdk
+
+dapp-plots:
+	docker run --rm -v $(CURDIR):/workspace ocudu-dapp-dev:ubuntu24.04 \
+		python3 /workspace/scripts/generate_dapp_plots.py \
+			--csv-dir /workspace/src/build-beam-nulling/bench_csv \
+			--out-dir /workspace/docs/dapp-beam-nulling/images
+
+dapp-deck: dapp-plots
+	docker run --rm -v $(CURDIR):/workspace ocudu-dapp-dev:ubuntu24.04 \
+		python3 /workspace/docs/dapp-beam-nulling/generate_deck.py
+
+dapp-profiles:
+	docker run --rm -v $(CURDIR):/workspace ocudu-dapp-dev:ubuntu24.04 \
+		python3 /workspace/dapps/beam-nulling-irc/e3_controller/beam_nulling_e3_controller.py list-profiles
