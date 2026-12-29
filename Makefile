@@ -8,7 +8,8 @@ COMPOSE := docker compose
         run-cu-cp run-cu-up run-du run-ue \
         logs-core ping-test \
         shell-core shell-upf shell-cu-cp shell-cu-up shell-du shell-ue \
-        dapp-bootstrap dapp-build dapp-plots dapp-deck dapp-profiles
+        dapp-bootstrap dapp-build dapp-plots dapp-deck dapp-profiles \
+        dapp-prb-blanking-build dapp-prb-blanking-plots dapp-prb-blanking-deck dapp-prb-blanking-profiles
 
 DOCKER_TTY := $(shell test -t 0 && echo -it)
 BUILD_JOBS ?= 6
@@ -251,3 +252,23 @@ dapp-deck: dapp-plots
 dapp-profiles:
 	docker run --rm -v $(CURDIR):/workspace ocudu-dapp-dev:ubuntu24.04 \
 		python3 /workspace/dapps/beam-nulling-irc/e3_controller/beam_nulling_e3_controller.py list-profiles
+
+# =============================================================================
+# DeepSig OCUDU AI-RAN Class-B PRB Blanking dApp Targets
+# =============================================================================
+dapp-prb-blanking-build:
+	@./scripts/build_prb_blanking_dapp.sh
+
+dapp-prb-blanking-plots:
+	docker run --rm -v $(CURDIR):/workspace ocudu-dapp-dev:ubuntu24.04 \
+		python3 /workspace/scripts/generate_prb_blanking_plots.py \
+			--csv-dir /workspace/src/build-prb-blanking/bench_csv \
+			--out-dir /workspace/docs/dapp-prb-blanking/images
+
+dapp-prb-blanking-deck: dapp-prb-blanking-plots
+	docker run --rm -v $(CURDIR):/workspace ocudu-dapp-dev:ubuntu24.04 \
+		python3 /workspace/docs/dapp-prb-blanking/generate_deck.py
+
+dapp-prb-blanking-profiles:
+	docker run --rm -v $(CURDIR):/workspace ocudu-dapp-dev:ubuntu24.04 \
+		python3 /workspace/dapps/prb-blanking/e3_controller/prb_blanking_e3_controller.py list-profiles
