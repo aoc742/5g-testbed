@@ -12,6 +12,7 @@ Standardized 3GPP LMF (`TS 23.273` / `TS 29.572`) tracks only Access UEs against
 
 | Document | Purpose |
 | :--- | :--- |
+| **[API_GUIDE.md](API_GUIDE.md)** | Developer & External Service Integration Guide covering `/3gpp-topology-position/v1/{afId}/...` (TS 29.522/29.572 `camelCase` + `ProblemDetails` + `ETag`), internal `Nntpf` SBA APIs, NRF discovery, WebSocket/SSE streams, and worked `curl`/Python/JS examples |
 | **[TS_NTPF_Architecture_and_SBI.md](TS_NTPF_Architecture_and_SBI.md)** | Formal Stage 1 / Stage 2 / Stage 3 Technical Specification (proposed 3GPP TS 23.5xx / TS 29.5xx), Mermaid SBA & sequence diagrams, information model, procedures, security, and deployment profiles |
 | **[openapi/Nntpf_TopologyPosition.yaml](openapi/Nntpf_TopologyPosition.yaml)** | Machine-validated OpenAPI 3.1.0 Stage 3 contract covering `/nntpf-registry/v1`, `/nntpf-position/v1`, `/nntpf-topology/v1`, `/nntpf-events/v1` (incl. SSE & WebSocket `/stream`), `/nntpf-ops/v1`, `/healthz`, `/readyz`, and `/metrics` |
 | **[requirements.yaml](requirements.yaml)** | Machine-readable traceability registry (`REQ-NTPF-ARCH-001` through `REQ-NTPF-UI-002`) mapping specification clauses to `services/ntpf/`, `web/ntpf-ui/`, and pytest test suites |

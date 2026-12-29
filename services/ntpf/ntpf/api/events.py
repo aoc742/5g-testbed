@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import AsyncGenerator
 
-from fastapi import APIRouter, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
 
 from ..models import EventSubscription, EventSubscriptionCreate, TopologyEvent, utc_now
@@ -25,9 +25,12 @@ def list_subscriptions(request: Request) -> list[EventSubscription]:
 
 @router.post("/subscriptions", response_model=EventSubscription, status_code=201)
 def create_subscription(
-    body: EventSubscriptionCreate, request: Request
+    body: EventSubscriptionCreate, request: Request, response: Response
 ) -> EventSubscription:
-    return _store(request).create_subscription(body)
+    sub = _store(request).create_subscription(body)
+    base = str(request.base_url).rstrip("/")
+    response.headers["Location"] = f"{base}/nntpf-events/v1/subscriptions/{sub.subscription_id}"
+    return sub
 
 
 @router.delete("/subscriptions/{subscription_id}")

@@ -339,7 +339,74 @@ def test_live_collectors_parse_workspace_configs_and_iab_logs(tmp_path: Path) ->
 
 
 # ------------------------------------------------------------------
-# 5. Formal OpenAPI 3.1 Specification Validation
+# 5. External 3GPP AF / NEF API (TS 29.522 / 29.571 / 29.572) & ProblemDetails
+# ------------------------------------------------------------------
+def test_3gpp_external_af_api_and_problem_details() -> None:
+    app = create_app(_make_test_cfg("iab-2hop-convoy"))
+    with TestClient(app) as client:
+        base = "/3gpp-topology-position/v1/fleet-c2"
+
+        # 1. Topology snapshot in 3GPP camelCase format + ETag / 304 Not Modified
+        r1 = client.get(f"{base}/topology")
+        assert r1.status_code == 200
+        assert "ETag" in r1.headers
+        assert "3gpp-Sbi-Sender-Timestamp" in r1.headers
+        body = r1.json()
+        assert body["afId"] == "fleet-c2"
+        assert body["supportedFeatures"] == "000f"
+        assert len(body["nodes"]) >= 15
+        assert len(body["iabRoutes"]) == 2
+
+        r_304 = client.get(f"{base}/topology", headers={"If-None-Match": r1.headers["ETag"]})
+        assert r_304.status_code == 304
+
+        # 2. TS 29.572 LocationData endpoint for mobile UAV IAB-DU
+        loc_r = client.get(f"{base}/nodes/iab-du-2/location")
+        assert loc_r.status_code == 200
+        loc = loc_r.json()
+        assert loc["nodeId"] == "iab-du-2"
+        assert loc["locationEstimate"]["point"]["altitude"] > 100.0
+        assert loc["inheritedFromPlatform"] is True
+
+        # 3. Cell, IAB Route, and End-to-End Path Trace in camelCase
+        assert client.get(f"{base}/cells/00101-0x66c003").json()["cell"]["pci"] == 3
+        assert client.get(f"{base}/iab-routes/bap:0x001->0x003:p0").json()["route"]["hopCount"] == 2
+        tr = client.get(f"{base}/paths/ue-field-01").json()
+        assert tr["reachable"] is True
+        assert tr["targetNodeId"] == "upf-0"
+
+        # 4. TS 29.522 Subscription lifecycle: 201 Created + Location + self URI -> 204 Delete
+        sub_r = client.post(
+            f"{base}/subscriptions",
+            json={
+                "notificationDestination": "https://fleet.example/hooks/ntpf",
+                "eventTypes": ["HANDOVER_EVENT", "IAB_ROUTE_UPDATED"],
+            },
+        )
+        assert sub_r.status_code == 201
+        assert "Location" in sub_r.headers
+        sub_body = sub_r.json()
+        assert sub_body["self"] == sub_r.headers["Location"]
+        assert client.delete(f"{base}/subscriptions/{sub_body['subscriptionId']}").status_code == 204
+
+        # 5. TS 29.571 RFC 7807 ProblemDetails (application/problem+json) on 404 & 422
+        err_404 = client.get(f"{base}/nodes/does-not-exist")
+        assert err_404.status_code == 404
+        assert err_404.headers["content-type"].startswith("application/problem+json")
+        p404 = err_404.json()
+        assert p404["status"] == 404
+        assert p404["cause"] == "CONTEXT_NOT_FOUND"
+
+        err_422 = client.post(f"{base}/subscriptions", json={})
+        assert err_422.status_code == 422
+        assert err_422.headers["content-type"].startswith("application/problem+json")
+        p422 = err_422.json()
+        assert p422["cause"] == "MANDATORY_IE_INCORRECT"
+        assert len(p422["invalidParams"]) >= 1
+
+
+# ------------------------------------------------------------------
+# 6. Formal OpenAPI 3.1 Specification Validation
 # ------------------------------------------------------------------
 def test_openapi_spec_is_valid_yaml() -> None:
     spec_path = REPO_ROOT / "docs" / "ntpf" / "openapi" / "Nntpf_TopologyPosition.yaml"

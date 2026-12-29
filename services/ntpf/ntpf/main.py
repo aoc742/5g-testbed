@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from .api import events, ops, position, registry, topology
+from .api import events, external, ops, position, problems, registry, topology
 from .collectors import LiveCollectorManager
 from .config import NtpfConfig, load_config
 from .nrf_client import NrfRegistrationClient
@@ -102,10 +102,13 @@ def create_app(config: NtpfConfig | None = None) -> FastAPI:
     app.state.collectors = collectors
     app.state.scenarios = scenarios
 
+    problems.register_3gpp_error_handlers(app)
+
     app.include_router(registry.router)
     app.include_router(position.router)
     app.include_router(topology.router)
     app.include_router(events.router)
+    app.include_router(external.router)
     app.include_router(ops.router)
 
     # Mount Visualization UI if present (mounted last so all /nntpf-* API routes take precedence)
