@@ -12,6 +12,7 @@ Standardized 3GPP LMF (`TS 23.273` / `TS 29.572`) tracks only Access UEs against
 
 | Document | Purpose |
 | :--- | :--- |
+| **[NTPF_Overview_and_Deployment_Deck.pptx](NTPF_Overview_and_Deployment_Deck.pptx)** | 12-slide widescreen executive & engineering PowerPoint deck covering NTPF architecture, data model, live UI screenshots (`images/`), 3GPP External/SBA APIs, setup guide, verification scorecard, and roadmap (regenerable via `generate_deck.py`) |
 | **[API_GUIDE.md](API_GUIDE.md)** | Developer & External Service Integration Guide covering `/3gpp-topology-position/v1/{afId}/...` (TS 29.522/29.572 `camelCase` + `ProblemDetails` + `ETag`), internal `Nntpf` SBA APIs, NRF discovery, WebSocket/SSE streams, and worked `curl`/Python/JS examples |
 | **[TS_NTPF_Architecture_and_SBI.md](TS_NTPF_Architecture_and_SBI.md)** | Formal Stage 1 / Stage 2 / Stage 3 Technical Specification (proposed 3GPP TS 23.5xx / TS 29.5xx), Mermaid SBA & sequence diagrams, information model, procedures, security, and deployment profiles |
 | **[openapi/Nntpf_TopologyPosition.yaml](openapi/Nntpf_TopologyPosition.yaml)** | Machine-validated OpenAPI 3.1.0 Stage 3 contract covering `/nntpf-registry/v1`, `/nntpf-position/v1`, `/nntpf-topology/v1`, `/nntpf-events/v1` (incl. SSE & WebSocket `/stream`), `/nntpf-ops/v1`, `/healthz`, `/readyz`, and `/metrics` |
