@@ -164,6 +164,30 @@ def main() -> int:
     allow_unauth = parse_bool(env["IAB_ALLOW_UNAUTH_OPEN5GS"], "IAB_ALLOW_UNAUTH_OPEN5GS")
     tdd_hsna = parse_bool(env["IAB_TDD_HSNA_ENABLED"], "IAB_TDD_HSNA_ENABLED")
     ipsec_enabled = parse_bool(env["IAB_IPSEC_ENABLED"], "IAB_IPSEC_ENABLED")
+    pusch_tp = parse_bool(env.get("PUSCH_TRANSFORM_PRECODING", "false"), "PUSCH_TRANSFORM_PRECODING")
+
+    mcs_table = env.get("MCS_TABLE", "qam64").strip().lower() or "qam64"
+    if mcs_table not in ("qam64", "qam256", "qam64lowse"):
+        print(f"ERROR: Invalid MCS_TABLE={mcs_table!r} (expected qam64|qam256|qam64lowse).", file=sys.stderr)
+        return 1
+    max_table_mcs = 27 if mcs_table == "qam256" else 28
+    max_dl_mcs = min(int(env.get("MAX_DL_MCS", str(max_table_mcs)).strip() or str(max_table_mcs)), max_table_mcs)
+    max_ul_mcs = min(int(env.get("MAX_UL_MCS", str(max_table_mcs)).strip() or str(max_table_mcs)), max_table_mcs)
+
+    ce_td_raw = env.get("PUSCH_CE_TD_STRATEGY", "auto").strip().lower() or "auto"
+    if ce_td_raw == "auto":
+        pusch_ce_td = "interpolate" if clock_src in ("external", "gpsdo") else "average"
+    elif ce_td_raw in ("interpolate", "average"):
+        pusch_ce_td = ce_td_raw
+    else:
+        print(f"ERROR: Invalid PUSCH_CE_TD_STRATEGY={ce_td_raw!r} (expected auto|interpolate|average).", file=sys.stderr)
+        return 1
+
+    ce_cfo_raw = env.get("PUSCH_CE_CFO_COMP", "auto").strip().lower() or "auto"
+    if ce_cfo_raw == "auto":
+        pusch_ce_cfo = "false" if clock_src in ("external", "gpsdo") else "true"
+    else:
+        pusch_ce_cfo = "true" if parse_bool(ce_cfo_raw, "PUSCH_CE_CFO_COMP") else "false"
 
     replacements = {
         "__LOG_DIR__": str(OTA_DIR / "logs"),
@@ -203,6 +227,7 @@ def main() -> int:
         "__ACCESS_UE_USRP_ARGS__": build_uhd_args(env.get("ACCESS_UE_USRP_SERIAL", ""), recv_frames=512, send_frames=256),
         "__DONOR_TX_GAIN__": env["DONOR_TX_GAIN"].strip(),
         "__DONOR_RX_GAIN__": env["DONOR_RX_GAIN"].strip(),
+        "__DU_TX_GAIN_BACKOFF__": env.get("DU_TX_GAIN_BACKOFF", "14.0").strip() or "14.0",
         "__DONOR_TIME_ALIGNMENT_CAL__": env.get("DONOR_TIME_ALIGNMENT_CAL", "auto").strip() or "auto",
         "__IAB_DU_TX_GAIN__": env["IAB_DU_TX_GAIN"].strip(),
         "__IAB_DU_RX_GAIN__": env["IAB_DU_RX_GAIN"].strip(),
@@ -212,8 +237,13 @@ def main() -> int:
         "__ACCESS_UE_RX_GAIN__": env["ACCESS_UE_RX_GAIN"].strip(),
         "__ACCESS_UE_TX_GAIN__": env["ACCESS_UE_TX_GAIN"].strip(),
         "__UE_CONT_FO_COMP__": env.get("UE_CONT_FO_COMP", "1").strip() or "1",
-        "__MAX_DL_MCS__": env.get("MAX_DL_MCS", "16").strip() or "16",
-        "__MAX_UL_MCS__": env.get("MAX_UL_MCS", "16").strip() or "16",
+        "__UE_MAX_LDPC_ITERATIONS__": env.get("UE_MAX_LDPC_ITERATIONS", "16").strip() or "16",
+        "__MCS_TABLE__": mcs_table,
+        "__MAX_DL_MCS__": str(max_dl_mcs),
+        "__MAX_UL_MCS__": str(max_ul_mcs),
+        "__PUSCH_CE_TD_STRATEGY__": pusch_ce_td,
+        "__PUSCH_CE_CFO_COMP__": pusch_ce_cfo,
+        "__PUSCH_TRANSFORM_PRECODING__": "true" if pusch_tp else "false",
         "__IAB_ALLOW_UNAUTH_OPEN5GS__": "true" if allow_unauth else "false",
         "__TDD_HSNA_ENABLED__": "true" if tdd_hsna else "false",
         "__IPSEC_ENABLED__": "true" if ipsec_enabled else "false",
