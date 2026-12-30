@@ -12,6 +12,7 @@ All documentation, formal test case specifications, requirements traceability ma
 | :--- | :--- |
 | [OCUDU_Mobile_Network_Operations_Overview.pptx](OCUDU_Mobile_Network_Operations_Overview.pptx) | 12-slide widescreen technical & executive presentation with 300-DPI architecture, PACE, attrition failover, CRDT/DTN, and verification diagrams |
 | [OCUDU_Mobile_Network_Operations_Overview.pdf](OCUDU_Mobile_Network_Operations_Overview.pdf) | Native PowerPoint-exported PDF briefing deck |
+| [OCUDU_Mobile_Defense_OV1.png](OCUDU_Mobile_Defense_OV1.png) / [PDF](OCUDU_Mobile_Defense_OV1.pdf) | DoDAF OV-1 High-Level Operational Concept Graphic showing how all 38 Defense (`DEF-*`) and Mobile Ops (`MOB-*`) capabilities enable the tactical mission |
 | [TEST_CASES_AND_VERIFICATION.md](TEST_CASES_AND_VERIFICATION.md) | Formal test case specification (TC-IDs, preconditions, exact commands, expected outputs) for all 15 `MOB-*` requirements |
 | [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md) | Cross-repo Requirements Traceability Matrix mapping all 15 `MOB-*` requirements -> branches -> source files -> 93 automated test cases |
 | [YAML_FEATURE_TOGGLES.md](YAML_FEATURE_TOGGLES.md) | Complete YAML config enable/disable reference covering all 38 Defense (`DEF-*`) & Mobile Ops (`MOB-*`) features across OCUDU and 5G-Testbed |

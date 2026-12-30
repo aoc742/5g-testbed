@@ -13,6 +13,7 @@ This folder contains the complete engineering, operational, verification, and Pr
 | [TESTING_AND_VERIFICATION_GUIDE.md](TESTING_AND_VERIFICATION_GUIDE.md) | Test Engineers, Operators, Integrators | Step-by-step commands to build, unit-test, `--dryrun` validate, live-E2E verify, and invoke all 12 runtime C2 commands for every defense requirement |
 | [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md) | Systems Engineering, QA, Auditors | Master Requirements Traceability Matrix (RTM) mapping all 23 `DEF-*` requirements to branches, source files, GoogleTest cases, and verification status |
 | [YAML_FEATURE_TOGGLES.md](../mobile-ops/YAML_FEATURE_TOGGLES.md) | Operators, Integrators, Test Engineers | Complete per-feature YAML enable/disable reference covering all 23 `DEF-*` and 15 `MOB-*` features (defaults, keys, copy-paste configs) |
+| [OCUDU_Mobile_Defense_OV1.png](../mobile-ops/OCUDU_Mobile_Defense_OV1.png) / [PDF](../mobile-ops/OCUDU_Mobile_Defense_OV1.pdf) | Leadership, Systems Engineers, Operators | DoDAF OV-1 High-Level Operational Concept Graphic unifying all 38 Defense (`DEF-*`) and Mobile Ops (`MOB-*`) capabilities in one mission view |
 | [MISSION_READINESS_NON_SOFTWARE_CHECKLIST.md](MISSION_READINESS_NON_SOFTWARE_CHECKLIST.md) | Program Managers, ISSOs, Hardware Leads | Actionable TRL 9 / Program-of-Record checklist of non-software & human-in-the-loop prerequisites (CMVP/CSfC, RMF/ATO, MIL-STD, OTA EW range, DD 1494, SCRM/SEP, CONOPS) |
 
 ---
