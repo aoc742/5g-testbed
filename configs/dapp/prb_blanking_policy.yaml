@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: BSD-3-Clause-Clear
+# Commercial Deployment Policy Presets for OCUDU Class-B PRB Blanking dApp
+# Applied live (zero cell downtime) via E3 / prb_blanking_e3_controller.py
+
+package:
+  class_b_prb_blanking:
+    package_id: "a94e1003-7c2b-4d8a-9f11-00000000d001"
+    global_name: "org.ocudu.commercial.prb-blanking.cpu"
+    interface_id: "0x00010006"
+    placement: "in-process"
+    backend: "cpu"
+
+profiles:
+  dynamic_interference_blanking:
+    description: "Closed-loop Class-C FCME -> Class-B dynamic UL PRB blanking with +/-1 PRB guard band & clean hard packing."
+    config:
+      enabled: true
+      blank_direction: "ul"
+      packing_mode: "hard_clean_pack"
+      static_blank_ranges: ""
+      enable_dynamic_blanking: true
+      blank_enter_threshold: 96
+      blank_exit_threshold: 48
+      holdover_slots: 4
+      guard_band_prbs: 1
+      enable_periodic_blanking: false
+      max_blanked_prbs: 64
+      max_blanked_fraction: 0.50
+      mcs_backoff_near_blank: 1
+      forbid_on_pack_fail: false
+      emit_only_allowed: true
+
+  cbrs_incumbent_notch:
+    description: "CBRS / radar incumbent protection: static UL+DL notch (PRBs 20-27) + dynamic interference avoidance."
+    config:
+      enabled: true
+      blank_direction: "both"
+      packing_mode: "hard_clean_pack"
+      static_blank_ranges: "20-27"
+      enable_dynamic_blanking: true
+      blank_enter_threshold: 96
+      blank_exit_threshold: 48
+      holdover_slots: 6
+      guard_band_prbs: 1
+      enable_periodic_blanking: false
+      max_blanked_prbs: 64
+      max_blanked_fraction: 0.50
+      mcs_backoff_near_blank: 2
+      forbid_on_pack_fail: false
+      emit_only_allowed: true
+
+  isac_periodic_quiet_window:
+    description: "Periodic SFN/slot-locked quiet windows (4 PRBs every 20 slots = 10 ms) for ISAC sensing & noise calibration."
+    config:
+      enabled: true
+      blank_direction: "ul"
+      packing_mode: "hard_clean_pack"
+      static_blank_ranges: ""
+      enable_dynamic_blanking: true
+      blank_enter_threshold: 112
+      blank_exit_threshold: 56
+      holdover_slots: 2
+      guard_band_prbs: 0
+      enable_periodic_blanking: true
+      periodic_period_slots: 20
+      periodic_duration_slots: 1
+      periodic_start_prb: 0
+      periodic_nof_prbs: 4
+      max_blanked_prbs: 32
+      max_blanked_fraction: 0.35
+      mcs_backoff_near_blank: 0
+      forbid_on_pack_fail: false
+      emit_only_allowed: true
+
+  bidirectional_ul_dl_blanking:
+    description: "Band-edge coexistence guard zones (PRBs 0-3 & 47-50) enforced on BOTH UL and DL via clean-island hard packing."
+    config:
+      enabled: true
+      blank_direction: "both"
+      packing_mode: "hard_clean_pack"
+      static_blank_ranges: "0-3,47-50"
+      enable_dynamic_blanking: true
+      blank_enter_threshold: 96
+      blank_exit_threshold: 48
+      holdover_slots: 4
+      guard_band_prbs: 1
+      enable_periodic_blanking: false
+      max_blanked_prbs: 64
+      max_blanked_fraction: 0.50
+      mcs_backoff_near_blank: 1
+      forbid_on_pack_fail: false
+      emit_only_allowed: true
+
+  conservative_mask_only:
+    description: "Minimal-authority mode: emit UL avoid_prb_mask only and leave all UE packing & MCS to host scheduler."
+    config:
+      enabled: true
+      blank_direction: "ul"
+      packing_mode: "avoid_mask_only"
+      static_blank_ranges: ""
+      enable_dynamic_blanking: true
+      blank_enter_threshold: 112
+      blank_exit_threshold: 64
+      holdover_slots: 4
+      guard_band_prbs: 1
+      enable_periodic_blanking: false
+      max_blanked_prbs: 32
+      max_blanked_fraction: 0.30
+      mcs_backoff_near_blank: 0
+      forbid_on_pack_fail: false
+      emit_only_allowed: true
+
+  bypass_disabled:
+    description: "Instant E3 bypass to OCUDU conventional scheduler without unloading instance."
+    config:
+      enabled: false

@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: BSD-3-Clause-Clear
+# OCUDU Distributed Unit (DU) Configuration with DeepSig AI-RAN dApp Runtime
+# Enables:
+#   - Class A Inline PHY: beam_nulling_irc_cpu (FCME + OAS-Shrinkage Fast MVDR / MMSE-IRC)
+#   - Class C Observer:   fcme_spectrum_guardian_cpu (FCME + Spatial Coherence Spectrum Guardian)
+#   - Local E3 APER management socket + E3AP over SCTP (RFC 4960 / libe3 aligned)
+#
+# Synchronized with Intel Aether SD-Core + OCUDU Split RAN addressing:
+#   CU-CP: 10.53.1.10 | CU-UP: 10.53.1.11 / 10.53.2.11 | DU: 10.53.1.12 / 10.53.2.12
+
+f1ap:
+  cu_cp_addr: 10.53.1.10
+  bind_addr: 10.53.1.12
+
+f1u:
+  socket:
+    - bind_addr: 10.53.2.12
+
+ru_sdr:
+  device_driver: zmq
+  device_args: tx_port=tcp://10.53.1.12:2000,rx_port=tcp://10.53.1.15:2001,base_srate=23.04e6
+  srate: 23.04
+  tx_gain: 75
+  rx_gain: 75
+
+cell_cfg:
+  dl_arfcn: 632628
+  band: 78
+  channel_bandwidth_MHz: 20
+  common_scs: 30
+  plmn: "00101"
+  tac: 7
+  pci: 1
+  nof_antennas_dl: 1
+  nof_antennas_ul: 4   # 4-Rx array enables up to 3 simultaneous spatial nulls (use 8/16 on O-RU / USRP X410)
+  slicing:
+    - sst: 1
+      sd: 66051        # 0x010203 — synchronized with Intel Aether SD-Core & Duranta UE
+  tdd_ul_dl_cfg:
+    dl_ul_tx_period: 10
+    nof_dl_slots: 7
+    nof_dl_symbols: 6
+    nof_ul_slots: 2
+    nof_ul_symbols: 4
+
+expert_phy:
+  doa_enabled: true
+  doa_antenna_distance_over_wavelength: 0.5
+  doa_cross_polarized: false
+
+# =============================================================================
+# DeepSig OCUDU dApp Runtime & Embedded E3 Agent
+# =============================================================================
+dapp:
+  catalog_root: /opt/ocudu/dapps
+  native_preflight_helper: /opt/ocudu/bin/ocudu-dapp-preflight
+  native_preflight_timeout_ms: 500
+
+  # Production deployments MUST use package_signature_mode: required with Ed25519 trust store.
+  # For lab bring-up without keys, switch to allow_unsigned and minimum_trust_policy_epoch: 0.
+  package_signature_mode: required
+  package_trust_store: /etc/ocudu/dapp-trust-store.json
+  minimum_trust_policy_epoch: 1
+
+  # Hash-bound catalog packages (artifact + manifest-v1 + SPDX-2.3 SBOM)
+  package_manifests:
+    - beam_nulling_irc_cpu.manifest.json
+    - fcme_spectrum_guardian_cpu.manifest.json
+
+  # Allow up to 4 Class-A PUSCH equalizer instances for per-UE routing / A-B canarying
+  pusch_route_slots: 4
+
+  # Boot directly into shadow (zero traffic exposure) or active (inline live traffic)
+  initial_instances:
+    - package_manifest: beam_nulling_irc_cpu.manifest.json
+      placement: in_process
+      backend: cpu
+      target: shadow
+      lifecycle_timeout_ms: 5000
+    - package_manifest: fcme_spectrum_guardian_cpu.manifest.json
+      placement: in_process
+      backend: cpu
+      target: active
+      lifecycle_timeout_ms: 5000
+
+  # Local credentialed AF_UNIX E3 APER management socket (used by ocudu-dappctl)
+  local_e3:
+    socket_path: /run/ocudu/dapp-management.sock
+    request_timeout_ms: 2000
+
+  # Off-process E3AP over SCTP (libe3 / Python E3 observers / closed-loop controller)
+  e3ap_sctp:
+    bind_address: 10.53.1.12
+    port: 36423
+    ran_identifier: ocudu-du-beam-nulling
+    ran_events: true
+    kpm: true
+    isac: true
+    isac_tasks: true
+    isac_budget_window_slots: 100
+    isac_maximum_muted_permille: 100
+    isac_maximum_quiet_prbs: 16
+    indication_period_us: 1000
+
+  # Bounded telemetry publication floors (protects real-time PHY threads)
+  telemetry_pusch_crc_min_interval_ms: 0
+  telemetry_pusch_dmrs_min_interval_ms: 20
+  telemetry_pusch_symbols_min_interval_ms: 50
+
+log:
+  filename: /workspace/logs/ocudu/du_dapp_beam_nulling.log
+  all_level: info
+  phy_level: info

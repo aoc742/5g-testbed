@@ -9,6 +9,8 @@ COMPOSE := docker compose
         verify-phase3 verify-phase4 verify-phase5 phase6-2hop verify-phase6 phase7-tdd phase7-miab verify-phase7 phase8-nrdc verify-phase8 verify-ota-hil phase9-ota-sec verify-phase9 status-all commit-phase push-all \
         ntpf-image ntpf-up ntpf-down ntpf-logs ntpf-test ntpf-local \
         takx-plugin-test takx-plugin-build tak-server-up tak-server-down tak-server-test ue-tak-route takx-bridge-up takx-bridge-down takx-bridge-test \
+        dapp-bootstrap dapp-build dapp-plots dapp-deck dapp-profiles \
+        dapp-prb-blanking-build dapp-prb-blanking-plots dapp-prb-blanking-deck dapp-prb-blanking-profiles \
         run-cu-cp run-cu-up run-du run-ue run-ue-ims \
         logs-core logs-ims ping-test \
         shell-core shell-upf shell-ims shell-cu-cp shell-cu-up shell-du shell-ue
@@ -381,3 +383,46 @@ takx-bridge-test:
 	else \
 		python3 -m pytest -v services/ntpf-tak-bridge/tests; \
 	fi
+
+# =============================================================================
+# DeepSig OCUDU AI-RAN Beam Nulling & Interference Cancellation dApp Targets
+# =============================================================================
+dapp-bootstrap:
+	@./scripts/bootstrap_dapp_sdk.sh
+
+dapp-build:
+	@./scripts/bootstrap_dapp_sdk.sh --skip-sdk
+
+dapp-plots:
+	docker run --rm -v $(CURDIR):/workspace ocudu-dapp-dev:ubuntu24.04 \
+		python3 /workspace/scripts/generate_dapp_plots.py \
+			--csv-dir /workspace/src/build-beam-nulling/bench_csv \
+			--out-dir /workspace/docs/dapp-beam-nulling/images
+
+dapp-deck: dapp-plots
+	docker run --rm -v $(CURDIR):/workspace ocudu-dapp-dev:ubuntu24.04 \
+		python3 /workspace/docs/dapp-beam-nulling/generate_deck.py
+
+dapp-profiles:
+	docker run --rm -v $(CURDIR):/workspace ocudu-dapp-dev:ubuntu24.04 \
+		python3 /workspace/dapps/beam-nulling-irc/e3_controller/beam_nulling_e3_controller.py list-profiles
+
+# =============================================================================
+# DeepSig OCUDU AI-RAN Class-B PRB Blanking dApp Targets
+# =============================================================================
+dapp-prb-blanking-build:
+	@./scripts/build_prb_blanking_dapp.sh
+
+dapp-prb-blanking-plots:
+	docker run --rm -v $(CURDIR):/workspace ocudu-dapp-dev:ubuntu24.04 \
+		python3 /workspace/scripts/generate_prb_blanking_plots.py \
+			--csv-dir /workspace/src/build-prb-blanking/bench_csv \
+			--out-dir /workspace/docs/dapp-prb-blanking/images
+
+dapp-prb-blanking-deck: dapp-prb-blanking-plots
+	docker run --rm -v $(CURDIR):/workspace ocudu-dapp-dev:ubuntu24.04 \
+		python3 /workspace/docs/dapp-prb-blanking/generate_deck.py
+
+dapp-prb-blanking-profiles:
+	docker run --rm -v $(CURDIR):/workspace ocudu-dapp-dev:ubuntu24.04 \
+		python3 /workspace/dapps/prb-blanking/e3_controller/prb_blanking_e3_controller.py list-profiles

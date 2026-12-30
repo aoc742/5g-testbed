@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: BSD-3-Clause-Clear
+# OCUDU Distributed Unit (DU) Configuration: Full 3-Class AI-RAN dApp Composition
+#   - Class A (Inline PHY):      beam_nulling_irc_cpu.manifest.json          (0x00010004)
+#   - Class B (RT Scheduler):    prb_blanking_scheduler_cpu.manifest.json    (0x00010006, <100 us deadline)
+#   - Class C (Async Spectrum):  fcme_spectrum_guardian_cpu.manifest.json    (0x00010001)
+#
+# Synchronized with Intel Aether SD-Core + OCUDU Split RAN addressing:
+#   CU-CP: 10.53.1.10 | CU-UP: 10.53.1.11 / 10.53.2.11 | DU: 10.53.1.12 / 10.53.2.12
+
+f1ap:
+  cu_cp_addr: 10.53.1.10
+  bind_addr: 10.53.1.12
+
+f1u:
+  socket:
+    - bind_addr: 10.53.2.12
+
+ru_sdr:
+  device_driver: zmq
+  device_args: tx_port=tcp://10.53.1.12:2000,rx_port=tcp://10.53.1.15:2001,base_srate=23.04e6
+  srate: 23.04
+  tx_gain: 75
+  rx_gain: 75
+
+cell_cfg:
+  dl_arfcn: 632628
+  band: 78
+  channel_bandwidth_MHz: 20
+  common_scs: 30
+  plmn: "00101"
+  tac: 7
+  pci: 1
+  nof_antennas_dl: 1
+  nof_antennas_ul: 4
+  slicing:
+    - sst: 1
+      sd: 66051        # 0x010203 — synchronized with Intel Aether SD-Core & Duranta UE
+  tdd_ul_dl_cfg:
+    dl_ul_tx_period: 10
+    nof_dl_slots: 7
+    nof_dl_symbols: 6
+    nof_ul_slots: 2
+    nof_ul_symbols: 4
+
+expert_phy:
+  doa_enabled: true
+  doa_antenna_distance_over_wavelength: 0.5
+  doa_cross_polarized: false
+
+# =============================================================================
+# DeepSig OCUDU dApp Runtime (Class A + Class B PRB Blanking + Class C Spectrum)
+# =============================================================================
+dapp:
+  catalog_root: /opt/ocudu/dapps
+  native_preflight_helper: /opt/ocudu/bin/ocudu-dapp-preflight
+  native_preflight_timeout_ms: 500
+
+  package_signature_mode: required
+  package_trust_store: /etc/ocudu/dapp-trust-store.json
+  minimum_trust_policy_epoch: 1
+
+  package_manifests:
+    - beam_nulling_irc_cpu.manifest.json
+    - prb_blanking_scheduler_cpu.manifest.json
+    - fcme_spectrum_guardian_cpu.manifest.json
+
+  # Class-B Scheduler Authority Bounds (enforced by OCUDU host validator)
+  # Tip: set scheduler_evaluation_only: true during initial canary qualification!
+  scheduler_evaluation_only: false
+  max_scheduler_ul_prbs_avoided: 64
+  scheduler_allow_prb_limits: true
+  scheduler_allow_prb_preference: true
+  scheduler_allow_prb_assignment: true
+  scheduler_allow_mcs: true
+  scheduler_allow_tpc: false
+  scheduler_allow_layers: false
+  scheduler_max_mcs_delta_from_host: 6
+
+  pusch_route_slots: 4
+
+  # Boot Class C active (populates interference cache), Class B & Class A in shadow for E3 promotion
+  initial_instances:
+    - package_manifest: fcme_spectrum_guardian_cpu.manifest.json
+      placement: in_process
+      backend: cpu
+      target: active
+      lifecycle_timeout_ms: 5000
+    - package_manifest: prb_blanking_scheduler_cpu.manifest.json
+      placement: in_process
+      backend: cpu
+      target: active
+      lifecycle_timeout_ms: 5000
+    - package_manifest: beam_nulling_irc_cpu.manifest.json
+      placement: in_process
+      backend: cpu
+      target: shadow
+      lifecycle_timeout_ms: 5000
+
+  local_e3:
+    socket_path: /run/ocudu/dapp-management.sock
+    request_timeout_ms: 2000
+
+  e3ap_sctp:
+    bind_address: 10.53.1.12
+    port: 36423
+    ran_identifier: ocudu-du-prb-blanking
+    ran_events: true
+    kpm: true
+    isac: true
+    isac_tasks: true
+    isac_budget_window_slots: 100
+    isac_maximum_muted_permille: 200
+    isac_maximum_quiet_prbs: 32
+    indication_period_us: 1000
+
+log:
+  filename: /workspace/logs/ocudu/du_dapp_prb_blanking.log
+  all_level: info
+  mac_level: info

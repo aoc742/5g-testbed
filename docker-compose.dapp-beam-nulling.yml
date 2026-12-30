@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: BSD-3-Clause-Clear
+# Isolated Docker Compose workflow for building, verifying, signing, and operating
+# the Commercial Beam Nulling & Interference Cancellation OCUDU dApp Suite.
+#
+# Usage:
+#   docker compose -f docker-compose.dapp-beam-nulling.yml run --rm dapp-builder
+#   docker compose -f docker-compose.dapp-beam-nulling.yml run --rm dapp-e3-controller list-profiles
+
+services:
+  dapp-builder:
+    build:
+      context: .
+      dockerfile: docker/ocudu-dapp/Dockerfile
+    image: ocudu-dapp-dev:ubuntu24.04
+    container_name: ocudu-dapp-beam-nulling-builder
+    volumes:
+      - .:/workspace
+      - ocudu-dapp-ccache:/root/.cache/ccache
+    environment:
+      - CCACHE_DIR=/root/.cache/ccache
+    working_dir: /workspace
+    command: ["bash", "/workspace/scripts/bootstrap_dapp_sdk.sh"]
+
+  dapp-e3-controller:
+    image: ocudu-dapp-dev:ubuntu24.04
+    container_name: ocudu-dapp-beam-nulling-e3ctl
+    volumes:
+      - .:/workspace
+      - /run/ocudu:/run/ocudu
+    environment:
+      - PATH=/workspace/src/dapp-sysroot/bin:/usr/local/bin:/usr/bin:/bin
+      - OCUDU_DAPP_E3_SOCKET=/run/ocudu/dapp-management.sock
+    working_dir: /workspace
+    entrypoint: ["python3", "/workspace/dapps/beam-nulling-irc/e3_controller/beam_nulling_e3_controller.py"]
+
+volumes:
+  ocudu-dapp-ccache:

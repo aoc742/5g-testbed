@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: BSD-3-Clause-Clear
+# Commercial Deployment Policy Presets for Beam Nulling & Interference Cancellation dApp
+# Applied live (zero restart) via E3 / beam_nulling_e3_controller.py
+
+package:
+  class_a_equalizer:
+    package_id: "a94e1001-7c2b-4d8a-9f11-00000000b001"
+    global_name: "org.ocudu.commercial.beam-nulling-irc.cpu"
+    interface_id: "0x00010004"
+    placement: "in-process"
+    backend: "cpu"
+  class_c_spectrum:
+    package_id: "a94e1002-7c2b-4d8a-9f11-00000000c001"
+    global_name: "org.ocudu.commercial.fcme-spectrum-guardian.cpu"
+    interface_id: "0x00010001"
+    placement: "in-process"
+    backend: "cpu"
+
+# Operator-selectable runtime profiles (pushed atomically via E3 set_config)
+profiles:
+  commercial_macro_4rx:
+    description: "Balanced commercial 4T4R macro cell (20-100 MHz, 30 kHz SCS). Best all-around SINR & zero AWGN penalty."
+    class_a:
+      enabled: true
+      algorithm_mode: "hybrid_fcme_fast_mvdr"
+      shrinkage_mode: "oas"
+      fcme_pfa: 0.001
+      fcme_init_fraction: 0.25
+      prg_size_prbs: 4
+      diagonal_loading_floor: 0.0001
+      temporal_forgetting: 0.0
+      smw_rank_limit: 4
+      enable_llr_excision: true
+      excision_inr_threshold: 10.0
+    class_c:
+      enabled: true
+      fcme_pfa: 0.001
+      spatial_corr_weight: 0.35
+      emit_quiet_intents: true
+
+  dense_urban_8rx:
+    description: "Dense urban 8T8R cell with severe inter-cell co-channel interference (up to 7 simultaneous nulls)."
+    class_a:
+      enabled: true
+      algorithm_mode: "hybrid_fcme_fast_mvdr"
+      shrinkage_mode: "oas"
+      fcme_pfa: 0.001
+      fcme_init_fraction: 0.25
+      prg_size_prbs: 4
+      diagonal_loading_floor: 0.0001
+      temporal_forgetting: 0.25
+      smw_rank_limit: 4
+      enable_llr_excision: true
+      excision_inr_threshold: 8.0
+    class_c:
+      enabled: true
+      fcme_pfa: 0.0005
+      spatial_corr_weight: 0.45
+      emit_quiet_intents: true
+
+  massive_mimo_16rx_smw:
+    description: "Massive MIMO 16Rx-64Rx O-RU using Fast Woodbury/SMW O(Nr*K) low-rank nulling."
+    class_a:
+      enabled: true
+      algorithm_mode: "hybrid_fcme_fast_mvdr"
+      shrinkage_mode: "oas"
+      fcme_pfa: 0.001
+      fcme_init_fraction: 0.25
+      prg_size_prbs: 4
+      diagonal_loading_floor: 0.0001
+      temporal_forgetting: 0.30
+      smw_rank_limit: 6
+      enable_llr_excision: true
+      excision_inr_threshold: 10.0
+    class_c:
+      enabled: true
+      fcme_pfa: 0.001
+      spatial_corr_weight: 0.50
+      emit_quiet_intents: true
+
+  tactical_antijam_aggressive:
+    description: "Hostile RF / bursty narrowband & barrage jamming: aggressive FCME + tight 2-PRB subbands + LLR puncturing."
+    class_a:
+      enabled: true
+      algorithm_mode: "hybrid_fcme_fast_mvdr"
+      shrinkage_mode: "oas"
+      fcme_pfa: 0.005
+      fcme_init_fraction: 0.20
+      prg_size_prbs: 2
+      diagonal_loading_floor: 0.00001
+      temporal_forgetting: 0.0
+      smw_rank_limit: 6
+      enable_llr_excision: true
+      excision_inr_threshold: 5.0
+    class_c:
+      enabled: true
+      fcme_pfa: 0.005
+      spatial_corr_weight: 0.50
+      emit_quiet_intents: true
+
+  single_rx_fcme_fallback:
+    description: "1-Rx SDR / constrained RU deployment: pure frequency-domain FCME outlier excision & LLR de-weighting."
+    class_a:
+      enabled: true
+      algorithm_mode: "fcme_excision"
+      shrinkage_mode: "oas"
+      fcme_pfa: 0.001
+      fcme_init_fraction: 0.25
+      prg_size_prbs: 4
+      diagonal_loading_floor: 0.0001
+      temporal_forgetting: 0.0
+      smw_rank_limit: 4
+      enable_llr_excision: true
+      excision_inr_threshold: 6.0
+    class_c:
+      enabled: true
+      fcme_pfa: 0.001
+      spatial_corr_weight: 0.0
+      emit_quiet_intents: true
+
+  baseline_ab_benchmark:
+    description: "Conventional MRC / scalar-MMSE bypass for live OTA A/B performance comparison."
+    class_a:
+      enabled: true
+      algorithm_mode: "conventional_mmse"
+      shrinkage_mode: "oas"
+      fcme_pfa: 0.001
+      fcme_init_fraction: 0.25
+      prg_size_prbs: 4
+      diagonal_loading_floor: 0.0001
+      temporal_forgetting: 0.0
+      smw_rank_limit: 4
+      enable_llr_excision: false
+      excision_inr_threshold: 10.0
+    class_c:
+      enabled: false
+      fcme_pfa: 0.001
+      spatial_corr_weight: 0.35
+      emit_quiet_intents: false
