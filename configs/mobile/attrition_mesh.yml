@@ -1,0 +1,79 @@
+# 5G-Testbed Mobile Ops — Workstream 4 Reference Configuration
+# Leaderless Attrition Failover Mesh (MOB-MESH-001), Subscriber CRDT (MOB-MESH-002),
+# and RFC 9171-inspired DTN Bundle Store-and-Forward Router (MOB-MESH-003).
+#
+# Synchronized with workspace 5G SA parameters:
+#   PLMN: 00101 | TAC: 7 | S-NSSAI: SST=1, SD=010203 (66051) | RAN Subnet: 10.53.1.0/24
+
+mesh:
+  cluster_id: "tactical-convoy-alpha-01"
+  plmn_id: "00101"
+  tac: 7
+  slice_sst: 1
+  slice_sd: "010203"
+
+election:
+  heartbeat_interval_s: 0.4
+  heartbeat_timeout_s: 1.5
+  max_failover_window_s: 3.0
+  weights:
+    # Strongly prefers active SATCOM backhaul + high PACE tier + healthy RF
+    satcom_backhaul: 45.0
+    pace_tier: 25.0
+    rf_health: 20.0
+    battery: 10.0
+    active_ue_bonus_cap: 2.0
+    active_ue_step: 0.2
+
+nodes:
+  - node_id: "veh-alpha"
+    has_satcom_backhaul: true
+    pace_tier: "PRIMARY"
+    battery_pct: 94.0
+    rf_health_score: 0.96
+    active_ue_count: 6
+    alive: true
+    cu_cp_ip: "10.53.1.10"
+    amf_ip: "10.53.1.2"
+    gnb_id: 411
+    du_ids: [0]
+
+  - node_id: "veh-bravo"
+    has_satcom_backhaul: false
+    pace_tier: "ALTERNATE"
+    battery_pct: 88.0
+    rf_health_score: 0.91
+    active_ue_count: 4
+    alive: true
+    cu_cp_ip: "10.53.1.30"
+    amf_ip: "10.53.1.32"
+    gnb_id: 412
+    du_ids: [1]
+
+  - node_id: "veh-charlie"
+    has_satcom_backhaul: false
+    pace_tier: "CONTINGENCY"
+    battery_pct: 79.0
+    rf_health_score: 0.84
+    active_ue_count: 2
+    alive: true
+    cu_cp_ip: "10.53.1.40"
+    amf_ip: "10.53.1.42"
+    gnb_id: 413
+    du_ids: [2]
+
+subscriber_crdt:
+  default_key_id: "tac-rev-k1"
+  # Tactical HMAC-SHA256 revocation signing keys (rotate via multi-key map in deployment)
+  revocation_keys:
+    tac-rev-k1: "a4f9c2e81b7d3056e19c4b8f2a6d0e3c7b5a9f1d4e8c2b6a0f3d7e1c9b5a2f8e"
+    tac-rev-k2: "7c1e9b4a2f6d8035c9e1a7b3d5f20846a9c3e7b1d5f90246e8a1c5b9d3f70124"
+
+dtn:
+  max_queue_bytes: 10485760  # 10 MiB per-vehicle store-and-forward buffer
+  default_hop_limit: 8
+  custody_retransmit_s: 5.0
+  priority_ttls_s:
+    EXPEDITED: 3600.0  # Revocations, fires, emergency alerts (1 hr)
+    NORMAL: 1800.0     # ATAK CoT tracks, C2 chat (30 min)
+    BULK: 600.0        # ISR clips, diagnostic logs (10 min)
