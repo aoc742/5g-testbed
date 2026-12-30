@@ -5,6 +5,7 @@ COMPOSE := docker compose
         build-ocudu build-duranta build-all \
         test-ocudu test-duranta test-broker test-all verify-traceability sync-traceability verify-pcap e2e-baseline e2e-ims \
         verify-defense-traceability test-defense verify-defense-configs verify-defense-fast verify-defense \
+        setup-mobile-ops-venv verify-mobile-ops-traceability test-mobile-ops-ocudu test-mobile-ops-services verify-mobile-ops-fast verify-mobile-ops \
         verify-phase3 verify-phase4 verify-phase5 phase6-2hop verify-phase6 phase7-tdd phase7-miab verify-phase7 phase8-nrdc verify-phase8 verify-ota-hil phase9-ota-sec verify-phase9 status-all commit-phase push-all \
         run-cu-cp run-cu-up run-du run-ue run-ue-ims \
         logs-core logs-ims ping-test \
@@ -237,6 +238,37 @@ verify-defense-configs:
 verify-defense-fast: verify-defense-traceability test-defense verify-defense-configs
 
 verify-defense: verify-defense-fast e2e-baseline
+	grep -q "\[REDACTED len=32 fp=" logs/ocudu/cu_cp.log && echo "OK: Live DEF-SEC-002 key log redaction verified in logs/ocudu/cu_cp.log"
+
+MOBILE_OPS_PYTEST ?= $(shell if [ -x .venv-mobile-ops/bin/pytest ]; then echo .venv-mobile-ops/bin/pytest; else echo pytest; fi)
+
+setup-mobile-ops-venv:
+	python3 -m venv .venv-mobile-ops
+	.venv-mobile-ops/bin/pip install --upgrade pip
+	.venv-mobile-ops/bin/pip install -r requirements-mobile-ops.txt
+
+verify-mobile-ops-traceability:
+	python3 scripts/verify_mobile_ops_traceability.py --check
+
+test-mobile-ops-ocudu:
+	docker exec ocudu-cu-cp bash -lc 'set -euo pipefail; \
+		cmake --build /workspace/ocudu-build --target \
+			mobile_autonomous_rf_test mobile_sync_hop_test mobile_revocation_test mobile_ooda_sidelink_test -- -j$(BUILD_JOBS); \
+		for b in \
+			tests/unittests/ran/mobile_autonomous_rf_test \
+			tests/unittests/scheduler/mobile_sync_hop_test \
+			tests/unittests/security/mobile_revocation_test \
+			tests/unittests/defense/mobile_ooda_sidelink_test; do \
+			echo "=== RUN $$b ==="; \
+			/workspace/ocudu-build/$$b --gtest_brief=1; \
+		done'
+
+test-mobile-ops-services:
+	PYTHONPATH=. $(MOBILE_OPS_PYTEST) -v tests/mobile_ops/
+
+verify-mobile-ops-fast: verify-mobile-ops-traceability test-mobile-ops-ocudu test-mobile-ops-services
+
+verify-mobile-ops: verify-mobile-ops-fast e2e-baseline
 	grep -q "\[REDACTED len=32 fp=" logs/ocudu/cu_cp.log && echo "OK: Live DEF-SEC-002 key log redaction verified in logs/ocudu/cu_cp.log"
 
 run-cu-cp:

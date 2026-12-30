@@ -8,6 +8,7 @@ pcaps/
 # Local environment overrides
 .env
 
-# Python bytecode caches
+# Python bytecode caches & local virtualenvs
 __pycache__/
 *.pyc
+.venv-mobile-ops/
