@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OCUDU Tactical 5G Soldier C2 Console</title>
+  <style>
+    :root {
+      --bg: #050907;
+      --panel: #0c1410;
+      --panel-border: #1e3327;
+      --text: #d6f5df;
+      --muted: #7aa188;
+      --green: #2fe66d;
+      --green-dim: #123d22;
+      --amber: #ffb020;
+      --amber-dim: #3d2a08;
+      --red: #ff3b3b;
+      --red-dim: #451010;
+      --cyan: #3ad7ff;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      line-height: 1.4;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 16px;
+      background: var(--panel);
+      border: 2px solid var(--panel-border);
+      border-radius: 10px;
+      margin-bottom: 14px;
+    }
+
+    .title-block h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      letter-spacing: 0.08em;
+      color: var(--green);
+    }
+
+    .subtitle {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .badge {
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      border: 2px solid var(--panel-border);
+      background: #09110d;
+      letter-spacing: 0.06em;
+    }
+
+    .badge.green { border-color: var(--green); color: var(--green); background: var(--green-dim); }
+    .badge.amber { border-color: var(--amber); color: var(--amber); background: var(--amber-dim); }
+    .badge.red { border-color: var(--red); color: var(--red); background: var(--red-dim); }
+    .badge.cyan { border-color: var(--cyan); color: var(--cyan); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 2px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .card h2 {
+      margin: 0 0 12px 0;
+      font-size: 1rem;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--panel-border);
+      padding-bottom: 6px;
+    }
+
+    .drill-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    /* Gloved-hand-friendly oversized push buttons */
+    .drill-btn {
+      min-height: 92px;
+      padding: 14px;
+      border-radius: 10px;
+      border: 2px solid var(--panel-border);
+      background: #0f1b14;
+      color: var(--text);
+      font-family: inherit;
+      font-weight: 800;
+      font-size: 1.05rem;
+      letter-spacing: 0.05em;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 0.08s ease, border-color 0.12s ease;
+    }
+
+    .drill-btn:active { transform: scale(0.98); }
+    .drill-btn:hover { border-color: var(--green); }
+    .drill-btn.active {
+      border-color: var(--green);
+      background: var(--green-dim);
+      box-shadow: 0 0 0 2px rgba(47, 230, 109, 0.25);
+    }
+    .drill-btn.caution { border-color: #6b4e16; }
+    .drill-btn.caution.active {
+      border-color: var(--amber);
+      background: var(--amber-dim);
+    }
+
+    .drill-sub {
+      font-weight: 400;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    .zeroize-btn {
+      grid-column: 1 / -1;
+      min-height: 82px;
+      border: 2px solid var(--red);
+      background: var(--red-dim);
+      color: #ffd6d6;
+      text-align: center;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .zeroize-btn:hover { background: #631414; border-color: #ff6b6b; }
+
+    .zeroize-panel {
+      margin-top: 12px;
+      padding: 12px;
+      border: 2px solid var(--red);
+      border-radius: 8px;
+      background: #1f0909;
+      display: none;
+    }
+
+    .zeroize-panel.open { display: block; }
+
+    .zeroize-panel input {
+      width: 100%;
+      padding: 12px;
+      margin: 8px 0;
+      border-radius: 6px;
+      border: 2px solid var(--red);
+      background: #0b0505;
+      color: #fff;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .action-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    .btn-small {
+      min-height: 52px;
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: 2px solid var(--panel-border);
+      background: #102018;
+      color: var(--text);
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    .btn-small.danger { border-color: var(--red); background: #6e1212; color: #fff; }
+    .btn-small:hover { border-color: var(--green); }
+
+    .kv-list {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 6px 14px;
+      font-size: 0.88rem;
+    }
+
+    .kv-k { color: var(--muted); }
+    .kv-v { color: var(--text); font-weight: 700; text-align: right; }
+
+    pre {
+      margin: 8px 0 0 0;
+      padding: 10px;
+      border-radius: 8px;
+      background: #040806;
+      border: 1px solid var(--panel-border);
+      color: #9be7b4;
+      font-size: 0.78rem;
+      overflow-x: auto;
+      max-height: 220px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    #toast {
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 2px solid var(--green);
+      background: var(--green-dim);
+      color: var(--text);
+      font-weight: 700;
+      display: none;
+    }
+    #toast.error { border-color: var(--red); background: var(--red-dim); }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="title-block">
+      <h1 id="callsign-header">OCUDU SOLDIER C2 CONSOLE</h1>
+      <div class="subtitle" id="node-meta">Initializing tactical link telemetry...</div>
+    </div>
+    <div class="badges">
+      <div class="badge green" id="badge-health">BUBBLE: GREEN</div>
+      <div class="badge cyan" id="badge-pace">PACE: P</div>
+      <div class="badge" id="badge-slot">SLOT: SLOT_A</div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>One-Tap Battle-Drill Presets</h2>
+      <div class="drill-grid">
+        <button class="drill-btn" id="btn-convoy_otm" onclick="runDrill('convoy_otm')">
+          <span>CONVOY OTM</span>
+          <span class="drill-sub">Active RF | 3 dB Stealth | Auto AJ</span>
+        </button>
+        <button class="drill-btn caution" id="btn-emcon_silent_approach" onclick="runDrill('emcon_silent_approach')">
+          <span>EMCON SILENT</span>
+          <span class="drill-sub">Zero RF TX | 120s Holdover | DTN</span>
+        </button>
+        <button class="drill-btn" id="btn-isr_surge" onclick="runDrill('isr_surge')">
+          <span>ISR SURGE</span>
+          <span class="drill-sub">Full Power | UL-Heavy | UAC AI Bypass</span>
+        </button>
+        <button class="drill-btn caution" id="btn-fob_overwatch" onclick="runDrill('fob_overwatch')">
+          <span>FOB OVERWATCH</span>
+          <span class="drill-sub">Min Beacon | 12 dB Backoff | Auto EW</span>
+        </button>
+        <button class="drill-btn zeroize-btn" id="btn-emergency_zeroize" onclick="openZeroizeChallenge()">
+          <span>EMERGENCY ZEROIZE (TWO-STEP GUARD)</span>
+          <span class="drill-sub">Cut RF Emissions + Wipe All Cryptographic Key Material</span>
+        </button>
+      </div>
+
+      <div class="zeroize-panel" id="zeroize-panel">
+        <strong>TWO-STEP SAFETY CONFIRMATION REQUIRED</strong>
+        <div class="subtitle" id="zeroize-token-info">Requesting one-time challenge token...</div>
+        <input id="zeroize-phrase" type="text" placeholder="Type CONFIRM-ZEROIZE to authorize" autocomplete="off" />
+        <div class="action-row">
+          <button class="btn-small danger" onclick="confirmZeroize()">EXECUTE ZEROIZE</button>
+          <button class="btn-small" onclick="cancelZeroize()">ABORT</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Node &amp; Immutable A/B Recovery</h2>
+      <div class="kv-list">
+        <span class="kv-k">Active Drill</span><span class="kv-v" id="st-drill">--</span>
+        <span class="kv-k">PACE Tier</span><span class="kv-v" id="st-pace">--</span>
+        <span class="kv-k">TX Allowed</span><span class="kv-v" id="st-tx">--</span>
+        <span class="kv-k">Active Slot</span><span class="kv-v" id="st-slot">--</span>
+        <span class="kv-k">Slot Committed</span><span class="kv-v" id="st-committed">--</span>
+        <span class="kv-k">Last Good Slot</span><span class="kv-v" id="st-lastgood">--</span>
+        <span class="kv-k">Rollback Count</span><span class="kv-v" id="st-rollbacks">--</span>
+        <span class="kv-k">TAK Server</span><span class="kv-v" id="st-tak">--</span>
+      </div>
+
+      <h2 style="margin-top:16px;">TAK CoT 2.0 Comms Overlay</h2>
+      <div class="action-row">
+        <button class="btn-small" onclick="refreshCot(false)">REFRESH COT XML</button>
+        <button class="btn-small" onclick="refreshCot(true)">PUSH COT TO TAK</button>
+      </div>
+      <pre id="cot-xml">Loading CoT 2.0 XML...</pre>
+    </section>
+
+    <section class="card" style="grid-column: 1 / -1;">
+      <h2>Redacted OAM Audit Log (DEF-OAM-001 HMAC-SHA256)</h2>
+      <pre id="audit-log">No OAM commands dispatched yet.</pre>
+    </section>
+  </div>
+
+  <script>
+    let pendingZeroizeToken = null;
+
+    function showToast(msg, isError) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = isError ? "error" : "";
+      el.style.display = "block";
+    }
+
+    async function refreshStatus() {
+      const resp = await fetch("/api/status");
+      const data = await resp.json();
+
+      document.getElementById("callsign-header").textContent =
+        data.callsign + " // SOLDIER C2 CONSOLE";
+      document.getElementById("node-meta").textContent =
+        "Node: " + data.node_id + " | Active Drill: " + data.active_drill.toUpperCase();
+
+      const healthBadge = document.getElementById("badge-health");
+      healthBadge.textContent = "BUBBLE: " + data.bubble_health;
+      healthBadge.className = "badge " + data.bubble_health.toLowerCase();
+
+      document.getElementById("badge-pace").textContent = "PACE: " + data.pace_tier;
+      document.getElementById("badge-slot").textContent =
+        "SLOT: " + data.ab_recovery.active_slot.toUpperCase();
+
+      document.getElementById("st-drill").textContent = data.active_drill;
+      document.getElementById("st-pace").textContent = data.pace_tier;
+      document.getElementById("st-tx").textContent = data.pace_policy.tx_allowed ? "YES" : "MUTED";
+      document.getElementById("st-slot").textContent = data.ab_recovery.active_slot;
+      document.getElementById("st-committed").textContent = data.ab_recovery.committed ? "COMMITTED" : "TRIAL";
+      document.getElementById("st-lastgood").textContent = data.ab_recovery.last_good_slot;
+      document.getElementById("st-rollbacks").textContent = String(data.ab_recovery.rollback_count);
+      document.getElementById("st-tak").textContent =
+        data.tak_emitter.host + ":" + data.tak_emitter.port + " (" + data.tak_emitter.protocol + ")";
+
+      document.querySelectorAll(".drill-btn").forEach((b) => b.classList.remove("active"));
+      const activeBtn = document.getElementById("btn-" + data.active_drill);
+      if (activeBtn) activeBtn.classList.add("active");
+
+      const auditEl = document.getElementById("audit-log");
+      if (data.recent_oam_audit && data.recent_oam_audit.length > 0) {
+        auditEl.textContent = JSON.stringify(data.recent_oam_audit, null, 2);
+      }
+    }
+
+    async function runDrill(drillId) {
+      const resp = await fetch("/api/drill", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ drill: drillId })
+      });
+      const body = await resp.json();
+      if (!resp.ok) {
+        showToast("DRILL ERROR: " + (body.error || resp.statusText), true);
+        return;
+      }
+      showToast("EXECUTED " + body.report.label + " (" + body.report.commands_count + " signed OAM cmds)", false);
+      await refreshStatus();
+      await refreshCot(false);
+    }
+
+    async function openZeroizeChallenge() {
+      const resp = await fetch("/api/zeroize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ step: "challenge" })
+      });
+      const body = await resp.json();
+      if (!resp.ok) {
+        showToast("ZEROIZE CHALLENGE FAILED: " + (body.error || resp.statusText), true);
+        return;
+      }
+      pendingZeroizeToken = body.challenge.confirm_token;
+      document.getElementById("zeroize-token-info").textContent =
+        "Challenge Token: " + pendingZeroizeToken.slice(0, 12) + "... | Expires in " + body.challenge.expires_in_s + "s";
+      document.getElementById("zeroize-phrase").value = "";
+      document.getElementById("zeroize-panel").classList.add("open");
+    }
+
+    function cancelZeroize() {
+      pendingZeroizeToken = null;
+      document.getElementById("zeroize-panel").classList.remove("open");
+    }
+
+    async function confirmZeroize() {
+      const phrase = document.getElementById("zeroize-phrase").value.trim();
+      const resp = await fetch("/api/zeroize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          step: "confirm",
+          confirm: true,
+          confirm_token: pendingZeroizeToken,
+          confirm_phrase: phrase
+        })
+      });
+      const body = await resp.json();
+      if (!resp.ok) {
+        showToast("ZEROIZE REFUSED: " + (body.error || resp.statusText), true);
+        return;
+      }
+      cancelZeroize();
+      showToast("EMERGENCY ZEROIZE COMPLETE - ALL KEYS WIPED & RF MUTED", true);
+      await refreshStatus();
+      await refreshCot(false);
+    }
+
+    async function refreshCot(emitNow) {
+      if (emitNow) {
+        const resp = await fetch("/api/cot", { method: "POST" });
+        const data = await resp.json();
+        document.getElementById("cot-xml").textContent = data.xml;
+        showToast("TAK CoT emitted (" + (data.emitted ? "delivered" : "buffered") + ")", !data.emitted);
+        await refreshStatus();
+        return;
+      }
+      const resp = await fetch("/api/cot");
+      document.getElementById("cot-xml").textContent = await resp.text();
+    }
+
+    refreshStatus().then(() => refreshCot(false));
+  </script>
+</body>
+</html>

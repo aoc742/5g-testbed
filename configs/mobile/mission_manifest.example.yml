@@ -1,0 +1,162 @@
+# OCUDU Tactical Mobile 5G Mission Data Load (MDL) Manifest Example
+# Package with:
+#   python -m services.mission_data_load.mdl_tool pack \
+#     --manifest configs/mobile/mission_manifest.example.yml \
+#     --output /tmp/mission_alpha.mdl \
+#     --key-hex <64-hex-char-aes256-key>
+
+mission_id: "OP-IRON-LANCE-2026-01"
+mission_name: "1st BCT Convoy Tactical 5G Bubble"
+classification_banner: "CUI//SP-EXPT"
+valid_from: "2026-01-01T00:00:00Z"
+expires_at: "2027-12-31T23:59:59Z"
+
+node:
+  node_id: "tactical-bubble-01"
+  callsign: "SHADOW-6"
+  role: "tactical_bubble_node"
+  gnb_id: 411
+  gnb_id_bit_length: 22
+  gnb_du_id: 0
+  plmn: "00101"
+  tac: 7
+  sst: 1
+  sd: 66051  # 0x010203 (synchronized with Intel Aether SD-Core)
+  pci: 1
+  lat: 34.1381
+  lon: -116.0542
+  hae_m: 612.0
+  rf_coverage_radius_m: 2500.0
+
+network:
+  amf_addr: "10.53.1.2"
+  amf_port: 38412
+  backup_amf_addr: "10.53.1.4"
+  cu_cp_bind_addr: "10.53.1.10"
+  cu_up_bind_addr: "10.53.1.11"
+  du_f1c_bind_addr: "10.53.1.12"
+  du_f1u_bind_addr: "10.53.2.12"
+  zmq_broker_addr: "10.53.1.15"
+  tak_server_host: "tak-server"
+  tak_server_port: 8087
+  oam_bind_addr: "127.0.0.1"
+  cu_cp_oam_port: 8000
+  du_oam_port: 8001
+
+rf:
+  tactical_band_presets:
+    - "nato_band_iv"
+    - "dod_s_band"
+  band: 504
+  dl_arfcn: 707000         # 4605.00 MHz in NATO Band IV (4400-5000 MHz TDD)
+  channel_bandwidth_MHz: 20
+  common_scs: 30
+  tdd_preset: "balanced_tactical_5ms"
+  device_driver: "zmq"
+  tx_gain: 0
+  rx_gain: 0
+  escape_channels:
+    - priority: 0
+      band: 504
+      dl_arfcn: 713334
+      ul_arfcn: 713334
+      center_freq_hz: 4700010000.0
+      bandwidth_mhz: 20
+    - priority: 1
+      band: 502
+      dl_arfcn: 460000
+      ul_arfcn: 460000
+      center_freq_hz: 2300000000.0
+      bandwidth_mhz: 20
+    - priority: 2
+      band: 504
+      dl_arfcn: 726666
+      ul_arfcn: 726666
+      center_freq_hz: 4899990000.0
+      bandwidth_mhz: 20
+
+security:
+  crypto_profile: "cnsa_2_0"
+  redact_keys_in_logs: true
+  integrity: "required"
+  confidentiality: "required"
+  nea_pref_list: "nea2"
+  nia_pref_list: "nia2"
+  max_timestamp_skew_ms: 30000
+  max_commands_per_second: 20
+  fail_closed_unmapped: true
+  audit_log_enabled: true
+  oam_hmac_secrets:
+    tak-monitor:
+      role: "viewer"
+      secret: "EXAMPLE-VIEWER-HMAC-SECRET-CHANGE-PER-MISSION"
+    ew-ops:
+      role: "operator"
+      secret: "EXAMPLE-OPERATOR-HMAC-SECRET-CHANGE-PER-MISSION"
+    sec-admin:
+      role: "admin"
+      secret: "EXAMPLE-ADMIN-HMAC-SECRET-CHANGE-PER-MISSION"
+
+ddil:
+  amf_holdover_enabled: true
+  amf_holdover_timeout_ms: 120000
+  preserve_active_sessions_on_amf_loss: true
+  bar_new_registrations_during_holdover: true
+  failover_to_backup_amf: true
+  transport_profile: "leo_satcom"
+  arp_preemption_enabled: true
+  max_total_drbs_per_cell: 64
+
+pace_plan:
+  primary:
+    tier: "P"
+    bearer: "5g_sa_nato_band_iv"
+    max_bitrate_kbps: 150000
+    allowed_traffic: ["c2_cot", "mcptt_voice", "isr_fmv", "bulk_data"]
+  alternate:
+    tier: "A"
+    bearer: "5g_sa_escape_dod_s_band"
+    max_bitrate_kbps: 50000
+    allowed_traffic: ["c2_cot", "mcptt_voice", "isr_fmv"]
+  contingency:
+    tier: "C"
+    bearer: "tactical_mesh_manet_dtn"
+    max_bitrate_kbps: 2000
+    allowed_traffic: ["c2_cot", "mcptt_voice"]
+  emergency:
+    tier: "E"
+    bearer: "satcom_low_rate_burst"
+    max_bitrate_kbps: 64
+    allowed_traffic: ["c2_cot"]
+  hysteresis_hold_s: 15
+  jammed_prb_ratio_escalate: 0.40
+  backhaul_rtt_ms_escalate: 450
+
+subscribers:
+  - imsi: "001010123456780"
+    msisdn: "9000000001"
+    callsign: "SHADOW-6-CDR"
+    k: "00112233445566778899aabbccddeeff"
+    opc: "63bfa50ee6523365ff14c1f45f88737d"
+    access_identity: 11
+    arp_priority: 1
+    slice_sst: 1
+    slice_sd: "010203"
+  - imsi: "001010123456781"
+    msisdn: "9000000002"
+    callsign: "SHADOW-1-XO"
+    k: "00112233445566778899aabbccddeeff"
+    opc: "63bfa50ee6523365ff14c1f45f88737d"
+    access_identity: 12
+    arp_priority: 2
+    slice_sst: 1
+    slice_sd: "010203"
+  - imsi: "001010123456782"
+    msisdn: "9000000003"
+    callsign: "REAPER-UAS-1"
+    k: "00112233445566778899aabbccddeeff"
+    opc: "63bfa50ee6523365ff14c1f45f88737d"
+    access_identity: 1
+    arp_priority: 3
+    slice_sst: 1
+    slice_sd: "010203"
