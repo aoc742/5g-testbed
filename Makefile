@@ -4,6 +4,7 @@ COMPOSE := docker compose
 .PHONY: help env clone images up down down-2hop down-miab down-phase9 down-nrdc ps check-sctp \
         build-ocudu build-duranta build-all \
         test-ocudu test-duranta test-broker test-all verify-traceability sync-traceability verify-pcap e2e-baseline e2e-ims \
+        verify-defense-traceability test-defense verify-defense-configs verify-defense-fast verify-defense \
         verify-phase3 verify-phase4 verify-phase5 phase6-2hop verify-phase6 phase7-tdd phase7-miab verify-phase7 phase8-nrdc verify-phase8 verify-ota-hil phase9-ota-sec verify-phase9 status-all commit-phase push-all \
         run-cu-cp run-cu-up run-du run-ue run-ue-ims \
         logs-core logs-ims ping-test \
@@ -197,6 +198,46 @@ commit-phase:
 	python3 scripts/commit-iab-phase.py
 
 test-all: verify-traceability test-broker test-ocudu test-duranta
+
+verify-defense-traceability:
+	python3 src/ocudu/scripts/verify_defense_traceability.py --check
+
+test-defense:
+	docker exec ocudu-cu-cp bash -lc 'set -euo pipefail; \
+		cmake --build /workspace/ocudu-build --target \
+			defense_crypto_policy_test macsec_protector_test defense_transport_security_test \
+			defense_emcon_lpi_test defense_antijam_test defense_timing_sync_supervisor_test \
+			defense_ddil_test defense_uac_sib_test defense_isr_tdd_test \
+			tactical_bands_test defense_remote_control_test defense_watchdog_test \
+			cu_cp_unit_config_validator_test du_high_config_validator_test -- -j$(BUILD_JOBS); \
+		for b in \
+			tests/unittests/security/defense_crypto_policy_test \
+			tests/unittests/ofh/ethernet/macsec_protector_test \
+			tests/unittests/gateways/defense_transport_security_test \
+			tests/unittests/defense/defense_emcon_lpi_test \
+			tests/unittests/scheduler/defense_antijam_test \
+			tests/unittests/du_manager/defense_timing_sync_supervisor_test \
+			tests/unittests/cu_cp/defense_ddil_test \
+			tests/unittests/du_manager/defense_uac_sib_test \
+			tests/unittests/apps/units/flexible_du/du_high/defense_isr_tdd_test \
+			tests/unittests/ran/tactical_bands_test \
+			tests/unittests/apps/services/remote_control/defense_remote_control_test \
+			tests/unittests/apps/services/watchdog/defense_watchdog_test \
+			tests/unittests/apps/units/o_cu_cp/cu_cp/cu_cp_unit_config_validator_test \
+			tests/unittests/apps/units/flexible_du/du_high/du_high_config_validator_test; do \
+			echo "=== RUN $$b ==="; \
+			/workspace/ocudu-build/$$b --gtest_brief=1; \
+		done'
+
+verify-defense-configs:
+	docker exec ocudu-cu-cp /workspace/ocudu-build/apps/cu_cp/ocucp --dryrun -c /workspace/ocudu/configs/defense/garrison_fips_cu_cp.yml
+	docker exec ocudu-cu-cp /workspace/ocudu-build/apps/cu_cp/ocucp --dryrun -c /workspace/ocudu/configs/defense/tactical_ddil_cu_cp.yml
+	docker exec ocudu-du /workspace/ocudu-build/apps/du/odu --dryrun -c /workspace/ocudu/configs/defense/tactical_ew_isr_du.yml
+
+verify-defense-fast: verify-defense-traceability test-defense verify-defense-configs
+
+verify-defense: verify-defense-fast e2e-baseline
+	grep -q "\[REDACTED len=32 fp=" logs/ocudu/cu_cp.log && echo "OK: Live DEF-SEC-002 key log redaction verified in logs/ocudu/cu_cp.log"
 
 run-cu-cp:
 	docker exec -it ocudu-cu-cp ocudu-dev run
