@@ -14,6 +14,14 @@ position:
   lon: -79.0064
   hae: 82.5
 
+# YAML feature toggles (set any flag to false to disable independently)
+enabled: true                         # MOB-PACE-001: automated multi-transport PACE failover engine
+traffic_shedding:
+  enabled: true                       # MOB-PACE-002: DSCP/tc priority traffic shedding per PACE tier
+mcptt_roip_bridge:
+  enabled: true                       # MOB-PACE-003: 3GPP MCPTT floor server & legacy radio RoIP gateway
+  cot_compression_enabled: true       # MOB-PACE-003: lossless narrowband CoT XML compression
+
 probe_interval_sec: 2.0
 default_interface: "eth0"
 

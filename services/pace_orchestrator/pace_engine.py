@@ -115,6 +115,15 @@ class PaceEngine:
             interface=cfg.interface,
             total_bw_kbps=cfg.nominal_bw_kbps,
         )
+        if not self._config.traffic_shedding_enabled:
+            self._last_apply_result = ApplyResult(
+                tier=tier,
+                interface=cfg.interface,
+                dry_run=True,
+                success=True,
+                records=(),
+            )
+            return plan
         self._last_apply_result = self._shedder.apply(plan, dry_run=self._dry_run_shedding)
         return plan
 
@@ -219,8 +228,9 @@ class PaceEngine:
                     state.degraded_streak += 1
                     state.healthy_streak = 0
 
-            # 2. If operator override is active, suppress automatic transitions
-            if self._override_tier is not None:
+            # 2. If PACE orchestrator is disabled via YAML or operator override is active,
+            #    suppress automatic transitions while still recording telemetry.
+            if not self._config.enabled or self._override_tier is not None:
                 return None
 
             active = self._active_tier

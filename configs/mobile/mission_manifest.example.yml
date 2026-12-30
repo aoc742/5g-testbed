@@ -107,6 +107,36 @@ ddil:
   arp_preemption_enabled: true
   max_total_drbs_per_cell: 64
 
+# Unified YAML feature toggle matrix (controls both OCUDU RAN and 5G-Testbed services)
+features:
+  cu_cp:
+    emergency_zeroize_enabled: true     # DEF-SEC-002
+    revocation_enabled: true            # MOB-ATT-001
+    watchdog_enabled: true              # DEF-OAM-002
+  du:
+    pnt_enabled: true                   # DEF-PNT-001..004
+    emergency_zeroize_enabled: true     # DEF-SEC-002
+    emcon_enabled: true                 # DEF-EW-001/004
+    lpi_enabled: true                   # DEF-EW-002/004
+    stealth_power_enabled: true         # DEF-EW-003/004
+    antijam_enabled: true               # DEF-AJ-001..004
+    uac_barring_enabled: true           # DEF-DDIL-003
+    sync_hop_enabled: true              # MOB-RF-002
+    tactical_son_enabled: true          # MOB-RF-001
+    iab_reparent_enabled: true          # MOB-RF-003
+    ooda_enabled: true                  # MOB-ATT-002
+    sidelink_enabled: true              # MOB-ATT-003
+    watchdog_enabled: true              # DEF-OAM-002
+  services:
+    pace_orchestrator_enabled: true     # MOB-PACE-001
+    traffic_shedding_enabled: true      # MOB-PACE-002
+    mcptt_roip_bridge_enabled: true     # MOB-PACE-003
+    attrition_mesh_enabled: true        # MOB-MESH-001
+    subscriber_crdt_enabled: true       # MOB-MESH-002
+    dtn_router_enabled: true            # MOB-MESH-003
+    soldier_c2_console_enabled: true    # MOB-OPS-002
+    ab_recovery_enabled: true           # MOB-OPS-003
+
 pace_plan:
   primary:
     tier: "P"

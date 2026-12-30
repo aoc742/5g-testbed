@@ -107,8 +107,18 @@ class AttritionMeshNode:
 
     def process_dtn_bundle(self, bundle: DtnBundle, now: float) -> ReceiveBundleResult:
         """Receive a DTN bundle and apply embedded CRDT revocations or state sync fail-closed."""
+        if not self.config.dtn_enabled:
+            return ReceiveBundleResult(
+                accepted=False,
+                reason="dtn_disabled_in_config",
+                bundle_id=bundle.bundle_id,
+                custody_ack=None,
+            )
         res = self.dtn.receive_bundle(bundle, now=now)
         if not res.accepted:
+            return res
+
+        if not self.config.crdt_enabled:
             return res
 
         if bundle.payload_type == "crdt_revocation":

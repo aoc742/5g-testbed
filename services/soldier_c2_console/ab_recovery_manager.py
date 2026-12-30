@@ -168,12 +168,14 @@ class ABRecoveryManager:
         healthy_probes_required: int = 3,
         required_subsystems: Sequence[str] = DEFAULT_REQUIRED_SUBSYSTEMS,
         initial_version: str = "1.0.0-baseline",
+        enabled: bool = True,
     ) -> None:
         if max_failed_boots < 1:
             raise ValueError("max_failed_boots must be >= 1")
         if healthy_probes_required < 1:
             raise ValueError("healthy_probes_required must be >= 1")
 
+        self.enabled = bool(enabled)
         self.state_path = Path(state_path)
         self.audit_log_path = (
             Path(audit_log_path)
@@ -417,6 +419,17 @@ class ABRecoveryManager:
         - After `max_failed_boots` consecutive unhealthy probes on an uncommitted
           slot, executes deterministic automatic rollback to `last_good_slot`.
         """
+        if not self.enabled:
+            return RecoveryDecision(
+                action="continue",
+                active_slot=self.state.active_slot,
+                last_good_slot=self.state.last_good_slot,
+                committed=self.state.committed,
+                boot_attempts=self.state.boot_attempts,
+                rollback_triggered=False,
+                detail="ab_recovery_disabled_in_config",
+            )
+
         failed_subsystems: list[str] = []
         effective_healthy = bool(healthy)
         if subsystems is not None:

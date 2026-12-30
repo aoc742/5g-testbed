@@ -13,6 +13,7 @@ mesh:
   slice_sd: "010203"
 
 election:
+  enabled: true                       # MOB-MESH-001: leaderless weighted donor failover
   heartbeat_interval_s: 0.4
   heartbeat_timeout_s: 1.5
   max_failover_window_s: 3.0
@@ -63,6 +64,7 @@ nodes:
     du_ids: [2]
 
 subscriber_crdt:
+  enabled: true                       # MOB-MESH-002: offline CRDT subscriber & revocation sync
   default_key_id: "tac-rev-k1"
   # Tactical HMAC-SHA256 revocation signing keys (rotate via multi-key map in deployment)
   revocation_keys:
@@ -70,6 +72,7 @@ subscriber_crdt:
     tac-rev-k2: "7c1e9b4a2f6d8035c9e1a7b3d5f20846a9c3e7b1d5f90246e8a1c5b9d3f70124"
 
 dtn:
+  enabled: true                       # MOB-MESH-003: RFC 9171 priority DTN store-and-forward
   max_queue_bytes: 10485760  # 10 MiB per-vehicle store-and-forward buffer
   default_hop_limit: 8
   custody_retransmit_s: 5.0

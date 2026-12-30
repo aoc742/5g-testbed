@@ -302,6 +302,10 @@ class PacePlanConfig:
     probe_interval_sec: float
     default_interface: str
     transports: dict[PaceTier, TransportConfig]
+    enabled: bool = True
+    traffic_shedding_enabled: bool = True
+    mcptt_roip_enabled: bool = True
+    cot_compression_enabled: bool = True
 
     def __post_init__(self) -> None:
         validate_interface_name(self.default_interface)
@@ -340,6 +344,8 @@ class PacePlanConfig:
                 nominal_bw_kbps=int(cfg["nominal_bw_kbps"]),
                 thresholds=thresholds,
             )
+        shed_cfg = data.get("traffic_shedding", {})
+        voice_cfg = data.get("mcptt_roip_bridge", {})
         return cls(
             node_id=str(data.get("node_id", "MOB-NODE-01")),
             callsign=str(data.get("callsign", "TACTICAL-5G")),
@@ -349,6 +355,16 @@ class PacePlanConfig:
             probe_interval_sec=float(data.get("probe_interval_sec", 2.0)),
             default_interface=str(data.get("default_interface", "eth0")),
             transports=transports,
+            enabled=bool(data.get("enabled", True)),
+            traffic_shedding_enabled=bool(
+                shed_cfg.get("enabled", data.get("traffic_shedding_enabled", True))
+            ),
+            mcptt_roip_enabled=bool(
+                voice_cfg.get("enabled", data.get("mcptt_roip_enabled", True))
+            ),
+            cot_compression_enabled=bool(
+                voice_cfg.get("cot_compression_enabled", data.get("cot_compression_enabled", True))
+            ),
         )
 
     @classmethod

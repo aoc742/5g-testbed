@@ -80,12 +80,14 @@ class SoldierC2App:
         tak_emitter: TakCotEmitter,
         node_ctx: NodeContext | None = None,
         emit_cot_on_drill: bool = False,
+        enabled: bool = True,
     ) -> None:
         self.drill_engine = drill_engine
         self.ab_manager = ab_manager
         self.tak_emitter = tak_emitter
         self.node_ctx = node_ctx or NodeContext()
         self.emit_cot_on_drill = emit_cot_on_drill
+        self.enabled = enabled
         self._lock = threading.RLock()
 
     def build_current_cot_xml(self) -> str:
@@ -124,6 +126,10 @@ class SoldierC2App:
             }
 
     def handle_drill(self, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        if not self.enabled:
+            return HTTPStatus.SERVICE_UNAVAILABLE, {
+                "error": "Soldier C2 battle-drill console is disabled via YAML config"
+            }
         drill_raw = str(payload.get("drill", "")).strip().lower()
         actor = payload.get("actor")
         if not drill_raw:

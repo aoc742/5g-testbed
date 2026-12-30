@@ -14,6 +14,7 @@ All documentation, formal test case specifications, requirements traceability ma
 | [OCUDU_Mobile_Network_Operations_Overview.pdf](OCUDU_Mobile_Network_Operations_Overview.pdf) | Native PowerPoint-exported PDF briefing deck |
 | [TEST_CASES_AND_VERIFICATION.md](TEST_CASES_AND_VERIFICATION.md) | Formal test case specification (TC-IDs, preconditions, exact commands, expected outputs) for all 15 `MOB-*` requirements |
 | [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md) | Cross-repo Requirements Traceability Matrix mapping all 15 `MOB-*` requirements -> branches -> source files -> 93 automated test cases |
+| [YAML_FEATURE_TOGGLES.md](YAML_FEATURE_TOGGLES.md) | Complete YAML config enable/disable reference covering all 38 Defense (`DEF-*`) & Mobile Ops (`MOB-*`) features across OCUDU and 5G-Testbed |
 
 ---
 

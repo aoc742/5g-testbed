@@ -82,6 +82,7 @@ def render_cu_cp_config(manifest: dict[str, Any]) -> dict[str, Any]:
     net = manifest.get("network", {})
     sec = manifest["security"]
     ddil = manifest.get("ddil", {})
+    feat_cucp = manifest.get("features", {}).get("cu_cp", {})
 
     plmn = str(node.get("plmn", "00101"))
     tac = int(node.get("tac", 7))
@@ -119,6 +120,8 @@ def render_cu_cp_config(manifest: dict[str, Any]) -> dict[str, Any]:
             "confidentiality": str(sec.get("confidentiality", "required")),
             "nea_pref_list": str(sec.get("nea_pref_list", "nea2")),
             "nia_pref_list": str(sec.get("nia_pref_list", "nia2")),
+            "emergency_zeroize_enabled": bool(feat_cucp.get("emergency_zeroize_enabled", True)),
+            "revocation_enabled": bool(feat_cucp.get("revocation_enabled", True)),
         },
         "ddil": {
             "amf_holdover_enabled": bool(ddil.get("amf_holdover_enabled", True)),
@@ -163,6 +166,10 @@ def render_cu_cp_config(manifest: dict[str, Any]) -> dict[str, Any]:
             "audit_log_enabled": bool(sec.get("audit_log_enabled", True)),
             "role_hmac_secrets": _build_role_hmac_entries(sec["oam_hmac_secrets"]),
         },
+        "watchdog": {
+            "enabled": bool(feat_cucp.get("watchdog_enabled", True)),
+            "node_id": f"{node.get('node_id', 'tactical-node')}-cu-cp",
+        },
         "log": {
             "filename": "/logs/ocudu/cu_cp.log",
             "all_level": "info",
@@ -176,6 +183,7 @@ def render_du_config(manifest: dict[str, Any]) -> dict[str, Any]:
     net = manifest.get("network", {})
     rf = manifest["rf"]
     sec = manifest["security"]
+    feat_du = manifest.get("features", {}).get("du", {})
 
     du_f1c_bind = str(net.get("du_f1c_bind_addr", "10.53.1.12"))
     du_f1u_bind = str(net.get("du_f1u_bind_addr", "10.53.2.12"))
@@ -242,6 +250,26 @@ def render_du_config(manifest: dict[str, Any]) -> dict[str, Any]:
             "fail_closed_unmapped": bool(sec.get("fail_closed_unmapped", True)),
             "audit_log_enabled": bool(sec.get("audit_log_enabled", True)),
             "role_hmac_secrets": _build_role_hmac_entries(sec["oam_hmac_secrets"]),
+        },
+        "pnt": {
+            "enabled": bool(feat_du.get("pnt_enabled", True)),
+        },
+        "defense": {
+            "emergency_zeroize_enabled": bool(feat_du.get("emergency_zeroize_enabled", True)),
+            "emcon_enabled": bool(feat_du.get("emcon_enabled", True)),
+            "lpi_enabled": bool(feat_du.get("lpi_enabled", True)),
+            "stealth_power_enabled": bool(feat_du.get("stealth_power_enabled", True)),
+            "antijam_enabled": bool(feat_du.get("antijam_enabled", True)),
+            "uac_barring_enabled": bool(feat_du.get("uac_barring_enabled", True)),
+            "sync_hop_enabled": bool(feat_du.get("sync_hop_enabled", True)),
+            "tactical_son_enabled": bool(feat_du.get("tactical_son_enabled", True)),
+            "iab_reparent_enabled": bool(feat_du.get("iab_reparent_enabled", True)),
+            "ooda_enabled": bool(feat_du.get("ooda_enabled", True)),
+            "sidelink_enabled": bool(feat_du.get("sidelink_enabled", True)),
+        },
+        "watchdog": {
+            "enabled": bool(feat_du.get("watchdog_enabled", True)),
+            "node_id": f"{node.get('node_id', 'tactical-node')}-du",
         },
         "log": {
             "filename": "/logs/ocudu/du.log",

@@ -495,6 +495,9 @@ class MeshConfig:
     tac: int = 7
     slice_sst: int = 1
     slice_sd: str = "010203"
+    election_enabled: bool = True
+    crdt_enabled: bool = True
+    dtn_enabled: bool = True
     heartbeat_interval_s: float = 0.4
     heartbeat_timeout_s: float = 1.5
     max_failover_window_s: float = 3.0
@@ -542,6 +545,9 @@ class MeshConfig:
             tac=int(mesh_sec.get("tac", 7)),
             slice_sst=int(mesh_sec.get("slice_sst", 1)),
             slice_sd=str(mesh_sec.get("slice_sd", "010203")),
+            election_enabled=bool(elec_sec.get("enabled", True)),
+            crdt_enabled=bool(crdt_sec.get("enabled", True)),
+            dtn_enabled=bool(dtn_sec.get("enabled", True)),
             heartbeat_interval_s=float(elec_sec.get("heartbeat_interval_s", 0.4)),
             heartbeat_timeout_s=float(elec_sec.get("heartbeat_timeout_s", 1.5)),
             max_failover_window_s=float(elec_sec.get("max_failover_window_s", 3.0)),
