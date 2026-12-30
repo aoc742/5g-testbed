@@ -1,0 +1,91 @@
+# Tactical Mobile 5G Multi-Transport PACE Plan
+# Requirement: MOB-PACE-001 / MOB-PACE-002
+#
+# Ordered failover hierarchy:
+#   P (Primary)    -> 5G IAB / Terrestrial Backhaul   (OCUDU DDIL: terrestrial)
+#   A (Alternate)  -> LEO SATCOM Backhaul             (OCUDU DDIL: leo_satcom)
+#   C (Contingent) -> Tactical MANET / MEO SATCOM     (OCUDU DDIL: meo_satcom)
+#   E (Emergency)  -> Narrowband HF / MUOS / PC5      (OCUDU DDIL: geo_satcom)
+
+node_id: "MOB-NODE-ALPHA-01"
+callsign: "SABER-6-5G"
+position:
+  lat: 35.1382
+  lon: -79.0064
+  hae: 82.5
+
+probe_interval_sec: 2.0
+default_interface: "eth0"
+
+transports:
+  P:
+    name: "5G-IAB-Terrestrial"
+    description: "5G SA IAB / Terrestrial Fiber & Line-of-Sight Microwave Backhaul"
+    interface: "eth0"
+    probe_method: "udp"
+    probe_target: "10.53.20.2"
+    probe_port: 47890
+    ddil_profile: "terrestrial"
+    nominal_bw_kbps: 50000
+    thresholds:
+      max_rtt_ms: 45.0
+      max_loss_pct: 2.0
+      max_jitter_ms: 15.0
+      min_bw_kbps: 15000.0
+      promote_hysteresis: 3
+      demote_hysteresis: 3
+      dwell_sec: 15.0
+
+  A:
+    name: "LEO-SATCOM"
+    description: "Low Earth Orbit SATCOM Tactical Backhaul (Starshield / OneWeb)"
+    interface: "eth1"
+    probe_method: "udp"
+    probe_target: "10.53.20.2"
+    probe_port: 47891
+    ddil_profile: "leo_satcom"
+    nominal_bw_kbps: 10000
+    thresholds:
+      max_rtt_ms: 120.0
+      max_loss_pct: 5.0
+      max_jitter_ms: 40.0
+      min_bw_kbps: 2000.0
+      promote_hysteresis: 3
+      demote_hysteresis: 3
+      dwell_sec: 20.0
+
+  C:
+    name: "Tactical-MANET-MEO"
+    description: "Tactical Mesh MANET (TSM/MPU5) or MEO SATCOM Contested Backhaul"
+    interface: "eth2"
+    probe_method: "udp"
+    probe_target: "10.53.20.2"
+    probe_port: 47892
+    ddil_profile: "meo_satcom"
+    nominal_bw_kbps: 1024
+    thresholds:
+      max_rtt_ms: 350.0
+      max_loss_pct: 12.0
+      max_jitter_ms: 100.0
+      min_bw_kbps: 256.0
+      promote_hysteresis: 4
+      demote_hysteresis: 3
+      dwell_sec: 25.0
+
+  E:
+    name: "Narrowband-HF-MUOS-PC5"
+    description: "Emergency Narrowband HF / MUOS / 3GPP PC5 Sidelink Burst Channel"
+    interface: "eth3"
+    probe_method: "udp"
+    probe_target: "10.53.20.2"
+    probe_port: 47893
+    ddil_profile: "geo_satcom"
+    nominal_bw_kbps: 64
+    thresholds:
+      max_rtt_ms: 1500.0
+      max_loss_pct: 25.0
+      max_jitter_ms: 400.0
+      min_bw_kbps: 16.0
+      promote_hysteresis: 4
+      demote_hysteresis: 5
+      dwell_sec: 30.0
