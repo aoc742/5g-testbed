@@ -215,3 +215,17 @@ Validation rules:
 | `sched_ue_context_test` | 182 / 182 PASSED |
 | `du_high_remote_commands_test` | 56 / 56 PASSED |
 | `odu` binary | Compiled and linked cleanly (0 warnings, 0 errors) |
+
+
+---
+
+## Enabling & Disabling via YAML Configuration
+
+All Workstream 2 EW/EMCON/LPI features default to `false` for baseline 5G compatibility and are toggled under `defense:` in `du.yml` / `gnb.yml` (see [YAML_FEATURE_TOGGLES.md](../mobile-ops/YAML_FEATURE_TOGGLES.md)):
+
+```yaml
+defense:
+  emcon_enabled: true          # DEF-EW-001 / DEF-EW-004 (set false to disable emcon_set/emcon_status)
+  lpi_enabled: true            # DEF-EW-002 / DEF-EW-004 (set false to disable lpi_set)
+  stealth_power_enabled: true  # DEF-EW-003 / DEF-EW-004 (set false to disable stealth_power_set)
+```

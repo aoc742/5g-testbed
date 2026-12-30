@@ -219,3 +219,15 @@ Response:
 | `scheduler_test` | 254 / 254 | PASS |
 | `radio_zmq_loopback_test` | 33 / 33 | PASS |
 | **Total** | **857 / 857** | **100% PASS** |
+
+
+---
+
+## Enabling & Disabling via YAML Configuration
+
+All Workstream 3 Anti-Jam features (`DEF-AJ-001..004`) default to `false` and are toggled under `defense:` in `du.yml` / `gnb.yml` (see [YAML_FEATURE_TOGGLES.md](../mobile-ops/YAML_FEATURE_TOGGLES.md)):
+
+```yaml
+defense:
+  antijam_enabled: true        # DEF-AJ-001..004 (set false to disable antijam_notch_set/status/escape_trigger)
+```

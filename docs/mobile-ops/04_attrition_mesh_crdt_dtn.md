@@ -204,3 +204,19 @@ simapp_yaml = cluster.nodes[report.winning_leader_id].crdt.export_aether_simapp_
 | `MOB-MESH-003` | `TC-MESH-017` | `test_queue_capacity_evicts_bulk_to_admit_expedited` | Verifies buffer overflow evicts `BULK` to protect `EXPEDITED` while rejecting `BULK` when full of `EXPEDITED`. |
 | `MOB-MESH-001..003` | `TC-MESH-018` | `test_partition_attrition_revocation_and_narrowband_remerge` | End-to-end integration: partition + kinetic attrition + captured UE revocation + narrowband re-merge -> single leader, `EXPEDITED` revocation applied via DTN, `BULK` held in custody, synced Aether `simapp.yaml` excludes captured UE. |
 | `MOB-MESH-001..003` | `TC-MESH-019` | `test_cli_demo_and_simapp_export` | Validates CLI `--demo --export-simapp` end-to-end execution against `configs/mobile/attrition_mesh.yml`. |
+
+
+---
+
+## Enabling & Disabling via YAML Configuration
+
+All Workstream 4 Attrition Mesh, CRDT, and DTN features are toggled in `configs/mobile/attrition_mesh.yml` (see [YAML_FEATURE_TOGGLES.md](YAML_FEATURE_TOGGLES.md)):
+
+```yaml
+election:
+  enabled: true                         # MOB-MESH-001 (set false to disable leaderless donor election)
+subscriber_crdt:
+  enabled: true                         # MOB-MESH-002 (set false to disable offline CRDT sync)
+dtn:
+  enabled: true                         # MOB-MESH-003 (set false to reject DTN bundle ingestion)
+```

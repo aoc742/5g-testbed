@@ -172,3 +172,34 @@ Executed command:
 | `MOB-OPS-002` | 5 Atomic Soldier Battle-Drills, exact OCUDU `DEF-OAM-001` HMAC-SHA256 signing & RBAC/redaction, two-step `emergency_zeroize` guard, TAK CoT 2.0 XML emitter (`tak-server:8087` UDP/TCP), and zero-dep dark NVG HTTP C2 console | `services/soldier_c2_console/__init__.py`, `services/soldier_c2_console/ocudu_oam_client.py`, `services/soldier_c2_console/battle_drills.py`, `services/soldier_c2_console/atak_comms_overlay.py`, `services/soldier_c2_console/c2_server.py`, `services/soldier_c2_console/static/index.html` | `test_mob_ops_002_exact_def_oam_001_hmac_formula_and_audit_redaction`, `test_mob_ops_002_all_5_battle_drills_signed_and_zeroize_two_step_guard`, `test_mob_ops_002_tak_cot_xml_validation_and_real_udp_delivery`, `test_mob_ops_002_http_c2_server_end_to_end` | **PASS (4/4)** |
 | `MOB-OPS-003` | Immutable A/B slot (`slot_a`/`slot_b`) atomic JSON persistence, 5-subsystem (`ocucp`/`ocuup`/`odu`/`pace`/`mesh`) commit gating, deterministic rollback on boot crash loops & watchdog probe failures, structured JSONL audit log | `services/soldier_c2_console/ab_recovery_manager.py` | `test_mob_ops_003_stage_healthy_boot_and_commit_with_subsystem_gating`, `test_mob_ops_003_automatic_rollback_on_repeated_boot_crashes`, `test_mob_ops_003_automatic_rollback_on_watchdog_probe_failures_and_audit_log` | **PASS (3/3)** |
 | **Total** | **Workstream 5 Complete** | **14 files created** | **14 / 14 PASSED (0 failed, 0 skipped)** | **100% PASS** |
+
+
+---
+
+## Enabling & Disabling via YAML Configuration
+
+Workstream 5 provides a **master `features:` YAML toggle matrix** inside `configs/mobile/mission_manifest.example.yml` (`MOB-OPS-001`) that controls both rendered OCUDU YAML configs (`cu_cp.yml`, `du.yml`) and 5G-Testbed services (`MOB-OPS-002`, `MOB-OPS-003`). See [YAML_FEATURE_TOGGLES.md](YAML_FEATURE_TOGGLES.md) for the complete 38-feature reference:
+
+```yaml
+features:
+  cu_cp:
+    emergency_zeroize_enabled: true     # DEF-SEC-002
+    revocation_enabled: true            # MOB-ATT-001
+    watchdog_enabled: true              # DEF-OAM-002
+  du:
+    pnt_enabled: true                   # DEF-PNT-001..004
+    emcon_enabled: true                 # DEF-EW-001/004
+    lpi_enabled: true                   # DEF-EW-002/004
+    stealth_power_enabled: true         # DEF-EW-003/004
+    antijam_enabled: true               # DEF-AJ-001..004
+    uac_barring_enabled: true           # DEF-DDIL-003
+    sync_hop_enabled: true              # MOB-RF-002
+    tactical_son_enabled: true          # MOB-RF-001
+    iab_reparent_enabled: true          # MOB-RF-003
+    ooda_enabled: true                  # MOB-ATT-002
+    sidelink_enabled: true              # MOB-ATT-003
+    watchdog_enabled: true              # DEF-OAM-002
+  services:
+    soldier_c2_console_enabled: true    # MOB-OPS-002 (set false -> SoldierC2App returns HTTP 503)
+    ab_recovery_enabled: true           # MOB-OPS-003 (set false -> ABRecoveryManager suppresses rollback)
+```

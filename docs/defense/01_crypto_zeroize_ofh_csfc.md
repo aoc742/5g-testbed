@@ -167,3 +167,17 @@ Omitting `confirm` or sending `{"cmd": "emergency_zeroize", "confirm": false}` i
 | `DEF-SEC-002` | Deterministic key zeroization, raw key log redaction, thread-safe emergency zeroize registry & remote command | `include/ocudu/security/zeroize.h`, `include/ocudu/security/emergency_zeroize.h`, `lib/security/emergency_zeroize.cpp`, `lib/security/security.cpp`, `lib/security/ciphering_engine_*.{h,cpp}`, `lib/security/integrity_engine_*.{h,cpp}`, `lib/security/security_engine_impl.{h,cpp}`, `apps/services/remote_control/emergency_zeroize_remote_command.h`, `apps/units/o_cu_cp/o_cu_cp_builder.cpp`, `apps/units/flexible_o_du/o_du_high/o_du_high_unit_factory.cpp` | `defense_crypto_policy_test` (`def_sec_002_*`), `ciphering_engine_test`, `integrity_engine_test`, `security_test` | PASS (`8/8`, `32/32`, `36/36`, `61/61`) |
 | `DEF-SEC-003` | Split 7.2x Open Fronthaul L2 MACsec AES-256-GCM frame protection, anti-replay, key rotation, MTU overhead | `include/ocudu/ofh/ethernet/macsec_config.h`, `include/ocudu/ofh/ofh_sector_config.h`, `include/ocudu/ofh/ethernet/ethernet_factories.h`, `include/ocudu/ofh/transmitter/ofh_transmitter_configuration.h`, `lib/ofh/ethernet/macsec_protector.{h,cpp}`, `lib/ofh/ethernet/macsec_ethernet_transmitter.{h,cpp}`, `lib/ofh/ethernet/macsec_ethernet_receiver.{h,cpp}`, `lib/ofh/ethernet/ethernet_factories.cpp`, `lib/ofh/ofh_factories.cpp`, `lib/ofh/transmitter/ofh_transmitter_factories.cpp`, `apps/units/flexible_o_du/split_7_2/helpers/ru_ofh_config*.{h,cpp}` | `macsec_protector_test` (`def_sec_003_*`), `vlan_ethernet_frame_builder_test` | PASS (`5/5`, `3/3`) |
 | `DEF-SEC-004` | CSfC transport hardening: DTLS 1.2+/CNSA policy, UDP CSfC MTU clamp & DSCP, AES-256-GCM IPsec XFRM | `include/ocudu/gateways/dtls_context_config.h`, `lib/gateways/sctp_dtls.cpp`, `include/ocudu/gateways/udp_network_gateway.h`, `lib/gateways/udp_network_gateway_impl.cpp`, `include/ocudu/security/iab_ipsec_xfrm.h`, `lib/security/iab_ipsec_xfrm.cpp`, `apps/helpers/network/{dtls,udp}_*.{h,cpp}`, `apps/helpers/f1/f1_gateway_helpers.cpp`, `apps/units/o_cu_up/o_cu_up_builder.cpp` | `defense_transport_security_test` (`def_sec_004_*`), `defense_crypto_policy_test` (`def_sec_004_iab_ipsec_xfrm_aes256_gcm_and_zeroize`), `udp_network_gateway_test`, `iab_ipsec_xfrm_test` | PASS (`2/2`, `8/8`, `10/10`, `7/7`) |
+
+
+---
+
+## Enabling & Disabling via YAML Configuration
+
+All Workstream 1 features can be individually enabled or disabled in OCUDU YAML (see the full 38-feature reference in [YAML_FEATURE_TOGGLES.md](../mobile-ops/YAML_FEATURE_TOGGLES.md)):
+
+| Req ID | Config File | Enable in YAML | Disable in YAML | Default |
+| :--- | :--- | :--- | :--- | :---: |
+| `DEF-SEC-001` | `cu_cp.yml` | `cu_cp.security.crypto_profile: fips_140_3` or `cnsa_2_0` | `cu_cp.security.crypto_profile: standard` | `standard` |
+| `DEF-SEC-002` | `cu_cp.yml` / `du.yml` | `cu_cp.security.redact_keys_in_logs: true`, `cu_cp.security.emergency_zeroize_enabled: true`, `defense.emergency_zeroize_enabled: true` | `redact_keys_in_logs: false` (`standard` only), `emergency_zeroize_enabled: false` *(destructor RAM zeroization stays active)* | `redact: true`, `cmd: false` |
+| `DEF-SEC-003` | `du.yml` / `gnb.yml` | `ru_ofh.cells[].macsec_enabled: true` (+ `macsec_sak_hex`) | `ru_ofh.cells[].macsec_enabled: false` | `false` |
+| `DEF-SEC-004` | `cu_cp.yml` / `cu_up.yml` / `du.yml` | `udp.csfc_mtu_clamp_bytes: 1280`, `udp.dscp: 46`, `dtls.crypto_profile: cnsa_2_0` | Omit `csfc_mtu_clamp_bytes` / `dscp`; set `dtls.crypto_profile: standard` | Off / `standard` |

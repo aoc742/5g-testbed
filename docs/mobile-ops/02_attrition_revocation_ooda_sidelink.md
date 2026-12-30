@@ -97,3 +97,26 @@ In contested mobile combat, nodes and handsets can be captured before zeroize is
 | `MOB-ATT-001` | `include/ocudu/security/revocation_manager.h`, `lib/security/revocation_manager.cpp`, `lib/cu_cp/ue_security_manager/ue_security_manager_impl.{h,cpp}`, `apps/units/o_cu_cp/cu_cp/commands/mobile_revocation_remote_commands.{h,cpp}` | `mobile_revocation_test`: 7 tests | **PASS (7/7)** |
 | `MOB-ATT-002` | `include/ocudu/du/du_high/defense_ooda_engine.h`, `lib/scheduler/defense/defense_ooda_engine.{h,cpp}`, `apps/units/flexible_o_du/o_du_high/du_high/commands/mobile_ooda_remote_commands.{h,cpp}` | `mobile_ooda_sidelink_test`: 5 OODA tests | **PASS (5/5)** |
 | `MOB-ATT-003` | `include/ocudu/ran/defense/sidelink_relay_controller.h`, `lib/ran/defense/sidelink_relay_controller.cpp`, `apps/units/flexible_o_du/o_du_high/du_high/commands/mobile_ooda_remote_commands.{h,cpp}` | `mobile_ooda_sidelink_test`: 4 Sidelink tests | **PASS (4/4)** |
+
+
+---
+
+## Enabling & Disabling via YAML Configuration
+
+All Workstream 2 Attrition Security & OODA features default to `false` and are toggled cleanly via YAML (see [YAML_FEATURE_TOGGLES.md](YAML_FEATURE_TOGGLES.md)):
+
+- **CU-CP (`cu_cp.yml` / `gnb.yml`):**
+  ```yaml
+  cu_cp:
+    security:
+      revocation_enabled: true          # MOB-ATT-001 (set false to disable revoke_node/revocation_list)
+      revocation_hmac_key: ""           # optional >=16-byte HMAC-SHA256 secret (redacted in YAML dumps)
+  ```
+- **DU (`du.yml` / `gnb.yml`):**
+  ```yaml
+  defense:
+    ooda_enabled: true                  # MOB-ATT-002 (set false to disable OODA loop & ooda_* commands)
+    ooda_action_cooldown_ms: 5000
+    sidelink_enabled: true              # MOB-ATT-003 (set false to disable PC5 sidelink commands)
+    sidelink_emcon_fallback_enabled: true
+  ```

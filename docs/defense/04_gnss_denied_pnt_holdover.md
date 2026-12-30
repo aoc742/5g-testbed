@@ -189,3 +189,16 @@ Note: Overriding `source` to `"gnss_ptp"` with `"clear_quarantine": false` while
 | `du_high_remote_commands_test` | 56 / 56 | PASS |
 | `du_high_config_validator_test` | 23 / 23 | PASS |
 | **Total** | **585 / 585** | **PASS (100%)** |
+
+
+---
+
+## Enabling & Disabling via YAML Configuration
+
+All Workstream 4 GNSS-Denied PNT features (`DEF-PNT-001..004`) default to `false` and are toggled under `pnt:` in `du.yml` / `gnb.yml` (see [YAML_FEATURE_TOGGLES.md](../mobile-ops/YAML_FEATURE_TOGGLES.md)):
+
+```yaml
+pnt:
+  enabled: true                       # DEF-PNT-001..004 (set false to disable pnt_status/pnt_source_override)
+  blank_rf_on_budget_exceeded: true   # DEF-PNT-003 (set false to stay degraded without RF blanking)
+```

@@ -220,3 +220,16 @@ Compute `hmac = HMAC_SHA256(secret, "emcon_set:1735531200000")` as lowercase hex
 | `DEF-SPEC-001` | `include/ocudu/ran/tactical_bands.h`, `lib/ran/tactical_bands.cpp`, `lib/ran/CMakeLists.txt`, `apps/units/flexible_o_du/o_du_high/du_high/du_high_config.h`, `du_high_config_cli11_schema.cpp`, `du_high_config_validator.cpp`, `du_high_config_yaml_writer.cpp` | `tactical_bands_test` (8 tests: preset lookups, `band_helper` registration, ARFCN<->freq roundtrips for NATO Band IV 4600/4605 MHz, DoD S-band 2300 MHz, DoD C-band 3300 MHz, UHF/L-band 1450 MHz, selective registration, out-of-band/edge/BW rejection); `band_helper_test` (49 tests); `du_high_config_validator_test` (25 tests incl. `du_high_tactical_bands_config_test.*`) | **PASS** (8/8 + 49/49 + 25/25) |
 | `DEF-OAM-001` | `apps/services/remote_control/remote_control_appconfig.h`, `remote_control_appconfig_cli11_schema.cpp`, `remote_command_dispatcher.{h,cpp}`, `remote_server.cpp`, `CMakeLists.txt` | `defense_remote_control_test` (8 tests: legacy auth-off compatibility, fail-closed empty creds, constant-time bearer auth, MbedTLS HMAC-SHA256 & replay window, viewer/operator/admin RBAC & fail-closed unmapped policy, sliding-window rate limiter, SIEM/TAK JSON audit redaction, CLI11 schema parsing); `remote_command_dispatcher_test` (8 tests) | **PASS** (8/8 + 8/8) |
 | `DEF-OAM-002` | `apps/services/watchdog/defense_watchdog.{h,cpp}`, `defense_health_remote_command.{h,cpp}`, `apps/services/watchdog/CMakeLists.txt`, `apps/services/CMakeLists.txt` | `defense_watchdog_test` (5 tests: late-TX deadline transitions & hysteresis recovery, `n2_amf`/`e1_cu_up`/`f1_du`/`ofh_ru` link transitions & auto-recovery hook invocation, executor stall detection & recovery, systemd `NOTIFY_SOCKET` formatting & real `AF_UNIX` datagram delivery, `defense_health` remote command integrated with RBAC `viewer` dispatcher) | **PASS** (5/5) |
+
+
+---
+
+## Enabling & Disabling via YAML Configuration
+
+All Workstream 6 Tactical Spectrum, Hardened OAM & Watchdog features default to disabled / omitted (see [YAML_FEATURE_TOGGLES.md](../mobile-ops/YAML_FEATURE_TOGGLES.md)):
+
+| Req ID | Config File | Enable in YAML | Disable in YAML |
+| :--- | :--- | :--- | :--- |
+| `DEF-SPEC-001` | `du.yml` / `gnb.yml` | `tactical_band_presets: [nato_band_iv, dod_s_band]` | Omit `tactical_band_presets` or set `[]` |
+| `DEF-OAM-001` | `cu_cp.yml` / `du.yml` / `gnb.yml` | `remote_control.enabled: true`, `auth_enabled: true`, `audit_log_enabled: true` | `auth_enabled: false`, `audit_log_enabled: false` (or `remote_control.enabled: false`) |
+| `DEF-OAM-002` | `cu_cp.yml` / `du.yml` / `gnb.yml` | `watchdog.enabled: true` | `watchdog.enabled: false` |

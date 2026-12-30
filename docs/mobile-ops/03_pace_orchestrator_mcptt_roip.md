@@ -193,3 +193,19 @@ Run the full verification suite:
 | `MOB-PACE-003` | `TC-ROIP-003` | Half-duplex RoIP echo suppression during `RADIO_TX` & own-SSRC loopback guard | `tests/mobile_ops/test_mcptt_roip_bridge.py::test_mob_pace_003_roip_half_duplex_echo_and_ssrc_loopback_suppression` | PASS |
 | `MOB-PACE-003` | `TC-COT-001` | Narrowband CoT XML compression (`>= 70%` wire reduction) & 100% lossless UTF-8 XML roundtrip | `tests/mobile_ops/test_mcptt_roip_bridge.py::test_mob_pace_003_cot_compressor_70pct_reduction_and_lossless_roundtrip` | PASS |
 | `MOB-PACE-003` | `TC-COT-002` | CoT CRC32 integrity tampering, bit-flip, truncation, bad magic & XXE/DTD rejection | `tests/mobile_ops/test_mcptt_roip_bridge.py::test_mob_pace_003_cot_compressor_crc32_integrity_and_security_rejection` | PASS |
+
+
+---
+
+## Enabling & Disabling via YAML Configuration
+
+All Workstream 3 PACE, Traffic Shedding, and MCPTT/RoIP/CoT features are toggled in `configs/mobile/pace_plan.yml` (see [YAML_FEATURE_TOGGLES.md](YAML_FEATURE_TOGGLES.md)):
+
+```yaml
+enabled: true                           # MOB-PACE-001 (set false to suppress automatic PACE failover)
+traffic_shedding:
+  enabled: true                         # MOB-PACE-002 (set false to skip Linux tc/iptables shedding)
+mcptt_roip_bridge:
+  enabled: true                         # MOB-PACE-003 (set false to disable MCPTT/RoIP bridge)
+  cot_compression_enabled: true         # MOB-PACE-003 (set false to disable narrowband CoT compression)
+```

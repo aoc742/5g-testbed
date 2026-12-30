@@ -74,3 +74,22 @@ Returns `state`, `current_sfn`, `execute_sfn`, `slots_remaining`, `active_dl_arf
 | `MOB-RF-001` | `include/ocudu/ran/defense/tactical_son_planner.h`, `lib/ran/defense/tactical_son_planner.cpp` | `mobile_autonomous_rf_test`: 7 tests (`mob_rf_001_*`) | **PASS (7/7)** |
 | `MOB-RF-002` | `include/ocudu/scheduler/synchronized_freq_hop.h`, `lib/scheduler/antijam/synchronized_freq_hop_coordinator.{h,cpp}`, `apps/units/flexible_o_du/o_du_high/du_high/commands/mobile_rf_remote_commands.{h,cpp}` | `mobile_sync_hop_test`: 7 tests (`mob_rf_002_*`) | **PASS (7/7)** |
 | `MOB-RF-003` | `include/ocudu/ran/defense/iab_autonomous_reparent.h`, `lib/ran/defense/iab_autonomous_reparent.cpp` | `mobile_autonomous_rf_test`: 6 tests (`mob_rf_003_*`) | **PASS (6/6)** |
+
+
+---
+
+## Enabling & Disabling via YAML Configuration
+
+All Workstream 1 Mobile RF features default to `false` for baseline 5G compatibility and are toggled under `defense:` in `du.yml` / `gnb.yml` (see the full 38-feature reference in [YAML_FEATURE_TOGGLES.md](YAML_FEATURE_TOGGLES.md)):
+
+```yaml
+defense:
+  tactical_son_enabled: true            # MOB-RF-001 (set false to disable Tactical SON)
+  tactical_son_pci_min: 1
+  tactical_son_pci_max: 500
+  tactical_son_cooldown_ms: 30000
+  sync_hop_enabled: true                # MOB-RF-002 (set false to disable sync_hop_schedule/status)
+  iab_reparent_enabled: true            # MOB-RF-003 (set false to disable OTM IAB MBB re-parenting)
+  iab_reparent_ttt_ms: 160
+  iab_reparent_rsrp_hysteresis_db: 3.0
+```
