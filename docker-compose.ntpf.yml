@@ -1,0 +1,51 @@
+name: ocudu-duranta-5g
+
+# Composable 5G Core Network Topology & Position Function (NTPF) Overlay
+# Deploy standalone:
+#   docker compose -f docker-compose.ntpf.yml up -d --build
+# Deploy alongside the full 5G SA or IAB stack:
+#   docker compose -f docker-compose.yml -f docker-compose.ntpf.yml up -d
+#   docker compose -f docker-compose.iab-2hop.yml -f docker-compose.ntpf.yml up -d
+
+services:
+  ntpf:
+    build:
+      context: .
+      dockerfile: docker/ntpf/Dockerfile
+    image: ocudu-ntpf:ubuntu24.04
+    container_name: ntpf
+    hostname: ntpf
+    restart: unless-stopped
+    ports:
+      - "${NTPF_HOST_PORT:-8085}:8085"
+    environment:
+      NTPF_CONFIG: /etc/ntpf/ntpf.yaml
+      NTPF_DEFAULT_SCENARIO: ${NTPF_DEFAULT_SCENARIO:-iab-2hop-convoy}
+      NTPF_NRF_URI: ${NTPF_NRF_URI:-http://10.53.1.2:7777}
+      NTPF_CONFIGS_DIR: /workspace-configs
+      NTPF_LOGS_DIR: /workspace-logs
+    volumes:
+      - ./configs/ntpf/ntpf.yaml:/etc/ntpf/ntpf.yaml:ro
+      - ./configs:/workspace-configs:ro
+      - ./logs:/workspace-logs:ro
+      - ntpf-data:/data
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.8
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8085/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+networks:
+  ran_net:
+    name: ocudu_ran_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.53.1.0/24
+          gateway: 10.53.1.1
+
+volumes:
+  ntpf-data:

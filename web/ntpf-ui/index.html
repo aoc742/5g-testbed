@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NTPF // 5G Network Topology &amp; Geospatial Position Command</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Command Bar -->
+    <header class="command-bar">
+      <div class="cmd-brand-group">
+        <div class="brand-badge" title="3GPP-aligned 5G Network Topology &amp; Position Function">
+          <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" opacity="0.35"></circle>
+            <circle cx="12" cy="12" r="5" opacity="0.65"></circle>
+            <circle cx="12" cy="12" r="1.8" fill="currentColor"></circle>
+            <line x1="12" y1="12" x2="18.5" y2="5.5"></line>
+          </svg>
+          <span class="brand-title">NTPF</span>
+          <span class="brand-sep">//</span>
+          <span class="brand-sub">5G Network Topology &amp; Position Function</span>
+        </div>
+
+        <div class="status-pills">
+          <span id="wsStatusPill" class="pill pill-warn" title="Nntpf_EventExposure WebSocket status">
+            <span class="pulse-dot"></span>
+            <span id="wsStatusText">Connecting</span>
+          </span>
+          <span id="revPill" class="pill pill-mono" title="Current topology snapshot revision">rev #0</span>
+          <span id="nrfStatusPill" class="pill pill-muted" title="NRF NF Registration status">Standalone</span>
+        </div>
+      </div>
+
+      <div class="kpi-strip" aria-label="Topology KPIs">
+        <div class="kpi-chip" title="Online / Total Nodes">
+          <span class="kpi-label">ONLINE</span>
+          <span id="kpiOnline" class="kpi-value">0/0</span>
+        </div>
+        <div class="kpi-chip" title="CU-CP &amp; CU-UP Nodes">
+          <span class="kpi-label">CUs</span>
+          <span id="kpiCus" class="kpi-value c-cu">0</span>
+        </div>
+        <div class="kpi-chip" title="Donor DUs &amp; IAB-DUs">
+          <span class="kpi-label">DUs/IABs</span>
+          <span id="kpiDus" class="kpi-value c-du">0</span>
+        </div>
+        <div class="kpi-chip" title="Radio Units">
+          <span class="kpi-label">RUs</span>
+          <span id="kpiRus" class="kpi-value c-ru">0</span>
+        </div>
+        <div class="kpi-chip" title="Active NR Cells">
+          <span class="kpi-label">CELLS</span>
+          <span id="kpiCells" class="kpi-value c-cell">0</span>
+        </div>
+        <div class="kpi-chip" title="UEs &amp; IAB-MTs">
+          <span class="kpi-label">UEs</span>
+          <span id="kpiUes" class="kpi-value c-ue">0</span>
+        </div>
+        <div class="kpi-chip" title="Configured BAP IAB Routes">
+          <span class="kpi-label">IAB RT</span>
+          <span id="kpiRoutes" class="kpi-value c-bh">0</span>
+        </div>
+      </div>
+
+      <div class="cmd-controls-group">
+        <div class="control-cluster">
+          <label class="sr-only" for="scenarioSelect">Scenario</label>
+          <select id="scenarioSelect" class="ctrl-select" title="Select active topology scenario">
+            <option value="iab-2hop-convoy">iab-2hop-convoy</option>
+            <option value="miab-interdonor">miab-interdonor</option>
+            <option value="nrdc-dual-parent">nrdc-dual-parent</option>
+            <option value="baseline-sa">baseline-sa</option>
+            <option value="live-stack">live-stack</option>
+          </select>
+        </div>
+
+        <div class="control-cluster">
+          <button id="btnSimToggle" class="ctrl-btn ctrl-btn-accent" type="button" title="Play or pause mobility simulation">
+            <span id="simToggleIcon">▶</span>
+            <span id="simToggleLabel">Play</span>
+          </button>
+          <label class="sr-only" for="speedSelect">Simulation Speed</label>
+          <select id="speedSelect" class="ctrl-select ctrl-select-sm" title="Simulation playback speed">
+            <option value="0.5">0.5x</option>
+            <option value="1" selected>1x</option>
+            <option value="2">2x</option>
+            <option value="5">5x</option>
+          </select>
+        </div>
+
+        <div class="control-cluster">
+          <button id="btnActionHandover" class="ctrl-btn" type="button" data-action="trigger_handover" title="Trigger handover event">Handover</button>
+          <button id="btnActionCutBh" class="ctrl-btn ctrl-btn-danger" type="button" data-action="cut_bh_link" title="Cut active backhaul RF link">Cut BH</button>
+          <button id="btnActionRestoreBh" class="ctrl-btn ctrl-btn-ok" type="button" data-action="restore_bh_link" title="Restore cut backhaul RF link">Restore BH</button>
+          <button id="btnActionNrdc" class="ctrl-btn" type="button" data-action="trigger_nrdc_failover" title="Trigger NR-DC MCG/SCG failover">NR-DC</button>
+        </div>
+
+        <div class="segmented-ctrl" role="group" aria-label="View Mode">
+          <button class="seg-btn active" type="button" data-view="split">Split</button>
+          <button class="seg-btn" type="button" data-view="map">Map</button>
+          <button class="seg-btn" type="button" data-view="topology">Topology</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main 3-Column Mission-Control Workspace -->
+    <main class="workspace">
+      <!-- Left Sidebar: Explorer & Filters -->
+      <aside class="sidebar sidebar-left">
+        <div class="sidebar-section search-box-wrap">
+          <div class="search-input-wrap">
+            <span class="search-icon" aria-hidden="true">⌕</span>
+            <input id="searchInput" type="text" class="search-input" placeholder="Filter nodes, PCI, BAP, SUPI..." autocomplete="off" />
+            <button id="btnClearSearch" class="icon-clear-btn hidden" type="button" title="Clear search">✕</button>
+          </div>
+        </div>
+
+        <details class="sidebar-section filter-accordion" open>
+          <summary class="section-heading">
+            <span>LAYERS &amp; PLANES</span>
+            <span class="heading-meta">Filters</span>
+          </summary>
+          <div class="filter-body">
+            <div class="filter-group-label">5G Layers</div>
+            <div class="checkbox-grid layers-grid">
+              <label class="chk-pill"><input type="checkbox" data-filter-layer="CORE" checked /><span class="dot dot-core"></span>CORE</label>
+              <label class="chk-pill"><input type="checkbox" data-filter-layer="CU" checked /><span class="dot dot-cu"></span>CU</label>
+              <label class="chk-pill"><input type="checkbox" data-filter-layer="DU" checked /><span class="dot dot-du"></span>DU</label>
+              <label class="chk-pill"><input type="checkbox" data-filter-layer="RU" checked /><span class="dot dot-ru"></span>RU</label>
+              <label class="chk-pill"><input type="checkbox" data-filter-layer="UE" checked /><span class="dot dot-ue"></span>UE</label>
+            </div>
+
+            <div class="filter-group-label">Interface Planes</div>
+            <div class="checkbox-grid planes-grid">
+              <label class="chk-pill"><input type="checkbox" data-filter-plane="CONTROL" checked />Control</label>
+              <label class="chk-pill"><input type="checkbox" data-filter-plane="USER" checked />User</label>
+              <label class="chk-pill"><input type="checkbox" data-filter-plane="RF_ACCESS" checked />RF Access</label>
+              <label class="chk-pill"><input type="checkbox" data-filter-plane="RF_BACKHAUL" checked />RF BH</label>
+              <label class="chk-pill"><input type="checkbox" data-filter-plane="FRONTHAUL" checked />Fronthaul</label>
+              <label class="chk-pill"><input type="checkbox" data-filter-plane="INTERNAL" checked />Internal</label>
+            </div>
+
+            <div class="filter-group-label">Map Overlays</div>
+            <div class="checkbox-grid overlays-grid">
+              <label class="chk-pill"><input type="checkbox" id="toggleSectors" checked />Coverage Sectors</label>
+              <label class="chk-pill"><input type="checkbox" id="toggleTrails" checked />Trails</label>
+              <label class="chk-pill"><input type="checkbox" id="toggleGeofences" checked />Geofences</label>
+              <label class="chk-pill"><input type="checkbox" id="toggleTiles" />Map Tiles</label>
+            </div>
+          </div>
+        </details>
+
+        <div class="explorer-tabs" role="tablist">
+          <button class="tab-btn active" type="button" data-tab="nodes" role="tab">Nodes <span id="tabCountNodes" class="tab-count">0</span></button>
+          <button class="tab-btn" type="button" data-tab="cells" role="tab">Cells <span id="tabCountCells" class="tab-count">0</span></button>
+          <button class="tab-btn" type="button" data-tab="routes" role="tab">IAB <span id="tabCountRoutes" class="tab-count">0</span></button>
+          <button class="tab-btn" type="button" data-tab="platforms" role="tab">Plat <span id="tabCountPlatforms" class="tab-count">0</span></button>
+        </div>
+
+        <div id="explorerList" class="explorer-list" role="list">
+          <div class="empty-placeholder">Loading topology snapshot...</div>
+        </div>
+      </aside>
+
+      <!-- Center Visualization Stage -->
+      <section id="stageContainer" class="stage-container" data-view="split">
+        <!-- Geospatial Map Pane -->
+        <div class="viz-pane pane-map" id="mapPane">
+          <div class="pane-header">
+            <div class="pane-title-group">
+              <span class="pane-tag">GEO</span>
+              <span class="pane-title">GEOSPATIAL TACTICAL MAP</span>
+              <span id="mapCursorCoords" class="pane-mono-readout">WGS-84 --.-----°, ---.-----°</span>
+            </div>
+            <div class="pane-actions">
+              <span id="mapHighlightBanner" class="highlight-banner hidden">
+                <span id="mapHighlightLabel">Trace Active</span>
+                <button id="btnClearHighlightMap" class="banner-close" type="button" title="Clear highlight">✕</button>
+              </span>
+              <span class="hint-chip" title="Hold Shift and drag any node to reposition it live">Shift+Drag to Move</span>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="mapCanvas"></canvas>
+            <div class="canvas-controls">
+              <button id="btnMapZoomIn" class="map-ctrl-btn" type="button" title="Zoom In">+</button>
+              <button id="btnMapZoomOut" class="map-ctrl-btn" type="button" title="Zoom Out">−</button>
+              <button id="btnMapFit" class="map-ctrl-btn map-ctrl-text" type="button" title="Fit all nodes">Fit</button>
+              <button id="btnMapTilesQuick" class="map-ctrl-btn map-ctrl-text" type="button" title="Toggle dark OSM map tile backdrop">Tiles</button>
+            </div>
+            <div class="canvas-legend map-legend">
+              <span><i class="leg-shape leg-hex"></i>Core</span>
+              <span><i class="leg-shape leg-sq"></i>CU</span>
+              <span><i class="leg-shape leg-dia"></i>DU</span>
+              <span><i class="leg-shape leg-tri"></i>RU</span>
+              <span><i class="leg-shape leg-cir"></i>UE/MT</span>
+              <span class="leg-sep">|</span>
+              <span><i class="leg-line leg-bh-mcg"></i>BH-MCG</span>
+              <span><i class="leg-line leg-bh-scg"></i>BH-SCG</span>
+              <span><i class="leg-line leg-uu"></i>Uu</span>
+              <span><i class="leg-line leg-f1"></i>F1</span>
+              <span><i class="leg-line leg-n23"></i>N2/N3</span>
+            </div>
+            <div id="mapTooltip" class="canvas-tooltip hidden"></div>
+          </div>
+        </div>
+
+        <!-- Logical 5G Architecture & IAB Graph Pane -->
+        <div class="viz-pane pane-graph" id="graphPane">
+          <div class="pane-header">
+            <div class="pane-title-group">
+              <span class="pane-tag pane-tag-violet">3GPP</span>
+              <span class="pane-title">5G ARCHITECTURE &amp; IAB GRAPH</span>
+              <span id="graphScenarioTag" class="pane-mono-readout">scenario: --</span>
+            </div>
+            <div class="pane-actions">
+              <span id="graphHighlightBanner" class="highlight-banner hidden">
+                <span id="graphHighlightLabel">Trace Active</span>
+                <button id="btnClearHighlightGraph" class="banner-close" type="button" title="Clear highlight">✕</button>
+              </span>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="graphCanvas"></canvas>
+            <div class="canvas-controls">
+              <button id="btnGraphZoomIn" class="map-ctrl-btn" type="button" title="Zoom In">+</button>
+              <button id="btnGraphZoomOut" class="map-ctrl-btn" type="button" title="Zoom Out">−</button>
+              <button id="btnGraphFit" class="map-ctrl-btn map-ctrl-text" type="button" title="Fit architecture graph">Fit</button>
+            </div>
+            <div id="graphTooltip" class="canvas-tooltip hidden"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Sidebar: Inspector + Live Event Stream -->
+      <aside class="sidebar sidebar-right">
+        <section class="inspector-panel">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="section-title">ENTITY INSPECTOR</span>
+              <span id="inspectorTypeBadge" class="mini-badge hidden">NODE</span>
+            </div>
+            <button id="btnClearSelection" class="mini-action-btn hidden" type="button" title="Clear selection">Clear</button>
+          </div>
+          <div id="inspectorBody" class="inspector-body">
+            <div class="empty-inspector">
+              <div class="empty-title">No Entity Selected</div>
+              <p>Click any node, cell, IAB route, or platform on the map, graph, or explorer to inspect 3GPP identifiers, kinematics, and end-to-end forwarding paths.</p>
+              <p class="empty-tip">Tip: Hold <strong>Shift + Drag</strong> on any node on the map to inject live position updates.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="events-panel">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="section-title">NNTPF_EVENTEXPOSURE</span>
+              <span id="eventCountBadge" class="mini-badge">0</span>
+            </div>
+            <div class="panel-header-actions">
+              <button id="btnPauseEvents" class="mini-action-btn" type="button" title="Pause live event scroll">Pause</button>
+              <button id="btnClearEvents" class="mini-action-btn" type="button" title="Clear event log">Clear</button>
+            </div>
+          </div>
+          <div id="eventFeed" class="event-feed" aria-live="polite">
+            <div class="empty-placeholder">Awaiting Nntpf_EventExposure stream...</div>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <!-- Toast Notifications -->
+    <div id="toastContainer" class="toast-container" aria-live="assertive"></div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

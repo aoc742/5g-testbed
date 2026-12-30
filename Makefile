@@ -7,6 +7,8 @@ COMPOSE := docker compose
         verify-defense-traceability test-defense verify-defense-configs verify-defense-fast verify-defense \
         setup-mobile-ops-venv verify-mobile-ops-traceability test-mobile-ops-ocudu test-mobile-ops-services verify-mobile-ops-fast verify-mobile-ops \
         verify-phase3 verify-phase4 verify-phase5 phase6-2hop verify-phase6 phase7-tdd phase7-miab verify-phase7 phase8-nrdc verify-phase8 verify-ota-hil phase9-ota-sec verify-phase9 status-all commit-phase push-all \
+        ntpf-image ntpf-up ntpf-down ntpf-logs ntpf-test ntpf-local \
+        takx-plugin-test takx-plugin-build tak-server-up tak-server-down tak-server-test ue-tak-route takx-bridge-up takx-bridge-down takx-bridge-test \
         run-cu-cp run-cu-up run-du run-ue run-ue-ims \
         logs-core logs-ims ping-test \
         shell-core shell-upf shell-ims shell-cu-cp shell-cu-up shell-du shell-ue
@@ -315,3 +317,67 @@ shell-du:
 
 shell-ue:
 	docker exec -it duranta-ue bash
+
+# --- 5G Core Network Topology & Position Function (NTPF) ---
+ntpf-image:
+	$(COMPOSE) -f docker-compose.ntpf.yml build
+
+ntpf-up:
+	$(COMPOSE) -f docker-compose.ntpf.yml up -d --build
+	@echo "NTPF SBA + Visualization UI available at http://localhost:$${NTPF_HOST_PORT:-8085}"
+
+ntpf-down:
+	$(COMPOSE) -f docker-compose.ntpf.yml down
+
+ntpf-logs:
+	$(COMPOSE) -f docker-compose.ntpf.yml logs -f ntpf
+
+ntpf-test:
+	@if [ -x services/ntpf/.venv/bin/pytest ]; then \
+		PYTHONPATH=services/ntpf services/ntpf/.venv/bin/pytest -v services/ntpf/tests; \
+	else \
+		PYTHONPATH=services/ntpf python3 -m pytest -v services/ntpf/tests; \
+	fi
+
+ntpf-local:
+	@if [ -x services/ntpf/.venv/bin/python ]; then \
+		PYTHONPATH=services/ntpf services/ntpf/.venv/bin/python -m ntpf.main; \
+	else \
+		PYTHONPATH=services/ntpf python3 -m ntpf.main; \
+	fi
+
+# --- TAKX 5.8.1 Plugin & Companion CoT Gateway ---
+takx-plugin-test:
+	docker run --rm -v $(CURDIR)/plugins/takx-ntpf-plugin:/workspace -w /workspace gradle:8.10-jdk17 \
+		gradle test jar -PusePlatformStubs=true --no-daemon
+
+takx-plugin-build:
+	cd plugins/takx-ntpf-plugin && gradle clean build install -PusePlatformStubs=false
+
+takx-bridge-up:
+	$(COMPOSE) -f docker-compose.ntpf.yml -f docker-compose.takx.yml up -d --build
+	@echo "TAK Server portal: http://localhost:$${TAK_HTTP_PORT:-8080} | CoT TCP :8087 / TLS :8089 | UE N6 IP: 10.53.25.10"
+
+tak-server-up: takx-bridge-up
+
+takx-bridge-down:
+	$(COMPOSE) -f docker-compose.takx.yml down
+
+tak-server-down: takx-bridge-down
+
+tak-server-test:
+	@if [ -x services/ntpf/.venv/bin/pytest ]; then \
+		services/ntpf/.venv/bin/pytest -v services/tak-server/tests; \
+	else \
+		python3 -m pytest -v services/tak-server/tests; \
+	fi
+
+ue-tak-route:
+	bash scripts/setup-ue-tak-routing.sh
+
+takx-bridge-test:
+	@if [ -x services/ntpf/.venv/bin/pytest ]; then \
+		services/ntpf/.venv/bin/pytest -v services/ntpf-tak-bridge/tests; \
+	else \
+		python3 -m pytest -v services/ntpf-tak-bridge/tests; \
+	fi

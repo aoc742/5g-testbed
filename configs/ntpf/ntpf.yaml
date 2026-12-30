@@ -1,0 +1,54 @@
+# OCUDU + Duranta + Open5GS — 5G Core Network Topology & Position Function (NTPF)
+# Configuration conforming to TS-NTPF Stage 2/3 specification.
+
+nf:
+  instance_id: "ntpf-00101-01"
+  name: "open5gs-ntpf0"
+  plmn:
+    mcc: "001"
+    mnc: "01"
+  bind_host: "0.0.0.0"
+  bind_port: 8085
+  advertised_ip: "10.53.1.8"
+  ui_dir: "/app/web/ntpf-ui"
+
+nrf:
+  enabled: true
+  # Open5GS NRF SBI endpoint (if NRF is bound on 10.53.1.2:7777 or host-bridged)
+  uri: "http://10.53.1.2:7777"
+  heartbeat_interval_s: 15
+  nf_type_override: "CUSTOM_NTPF"
+
+storage:
+  sqlite_path: "/data/ntpf.db"
+  history_max_points_per_node: 240
+  event_history_limit: 500
+
+lifecycle:
+  default_node_ttl_s: 30
+  reaper_interval_s: 5
+  position_stale_after_s: 20
+
+reference_origin:
+  # Local ENU reference origin (for local metric coordinates alongside WGS-84)
+  lat: 38.8977
+  lon: -77.0365
+  alt_m: 15.0
+
+collectors:
+  enabled: true
+  poll_interval_s: 2.0
+  configs_dir: "/workspace-configs"
+  logs_dir: "/workspace-logs"
+  open5gs_amf_metrics_url: "http://10.53.1.2:9090/metrics"
+  zmq_broker_host: "10.53.1.15"
+  zmq_broker_port: 5555
+  zmq_broker_sync_rf: false
+
+simulation:
+  # Default boot scenario when no live 5G stack logs/containers are active:
+  # Options: "iab-2hop-convoy", "miab-interdonor", "nrdc-dual-parent", "baseline-sa", "live-stack"
+  default_scenario: "iab-2hop-convoy"
+  auto_start: true
+  tick_interval_s: 1.0
+  speed: 1.0

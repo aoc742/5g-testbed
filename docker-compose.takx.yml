@@ -1,0 +1,100 @@
+name: ocudu-duranta-5g
+
+# TAK Server + NTPF-to-TAK CoT 2.0 Gateway Overlay
+#
+# Dual-homed TAK Server enables EVERY 5G UE (10.45.0.0/16 via oaitun_ue1 -> UPF -> tak_dn_net)
+# AND host TAKX/ATAK clients AND ntpf-tak-bridge to connect simultaneously:
+#   - 5G UE Data Plane (N6): 10.53.25.10:8087 (TCP) / :8089 (TLS) / :8080 (Marti & Data Packages)
+#   - RAN / Bridge Network:  10.53.1.25:8087  (ocudu_ran_net)
+#   - Host Workstation:      localhost:8087   (TCP/UDP), :8089 (TLS), :8080 (HTTP), :8443 (HTTPS)
+#
+# Deploy alongside NTPF:
+#   docker compose -f docker-compose.ntpf.yml -f docker-compose.takx.yml up -d --build
+# Enable 5G UE routing through Open5GS/Aether UPF to 10.53.25.10:
+#   make ue-tak-route
+
+services:
+  tak-server:
+    build:
+      context: .
+      dockerfile: docker/tak-server/Dockerfile
+    image: ocudu-tak-server:ubuntu24.04
+    container_name: tak-server
+    hostname: tak-server
+    restart: unless-stopped
+    ports:
+      - "${TAK_TCP_PORT:-8087}:8087/tcp"
+      - "${TAK_UDP_PORT:-8087}:8087/udp"
+      - "${TAK_TLS_PORT:-8089}:8089/tcp"
+      - "${TAK_HTTP_PORT:-8080}:8080/tcp"
+      - "${TAK_HTTPS_PORT:-8443}:8443/tcp"
+    environment:
+      TAK_BIND_HOST: "0.0.0.0"
+      TAK_TCP_PORT: "8087"
+      TAK_TLS_PORT: "8089"
+      TAK_UDP_PORT: "8087"
+      TAK_HTTP_PORT: "8080"
+      TAK_HTTPS_PORT: "8443"
+      TAK_UE_IP: "10.53.25.10"
+      TAK_RAN_IP: "10.53.1.25"
+      TAK_CERT_DIR: "/data/certs"
+      TAK_CERT_PASSWORD: "${TAK_CERT_PASSWORD:-atakatak}"
+      # Forward live UE CoT SA beacons back into NTPF so UEs also update NTPF positions!
+      TAK_NTPF_SYNC_URL: "${TAK_NTPF_SYNC_URL:-http://10.53.1.8:8085}"
+    volumes:
+      - tak-server-data:/data
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.25
+      tak_dn_net:
+        ipv4_address: 10.53.25.10
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  ntpf-tak-bridge:
+    build:
+      context: .
+      dockerfile: docker/ntpf-tak-bridge/Dockerfile
+    image: ocudu-ntpf-tak-bridge:ubuntu24.04
+    container_name: ntpf-tak-bridge
+    hostname: ntpf-tak-bridge
+    restart: unless-stopped
+    depends_on:
+      ntpf:
+        condition: service_healthy
+      tak-server:
+        condition: service_healthy
+    environment:
+      NTPF_URL: ${NTPF_URL:-http://10.53.1.8:8085}
+      TAK_AF_ID: ${TAK_AF_ID:-takx-cot-bridge}
+      TAK_TRANSPORT_MODE: ${TAK_TRANSPORT_MODE:-tcp}
+      TAK_HOST: ${TAK_HOST:-10.53.1.25}
+      TAK_PORT: ${TAK_PORT:-8087}
+      TAK_POLL_INTERVAL_S: ${TAK_POLL_INTERVAL_S:-2.0}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.9
+
+networks:
+  ran_net:
+    name: ocudu_ran_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.53.1.0/24
+          gateway: 10.53.1.1
+  tak_dn_net:
+    name: ocudu_tak_dn_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.53.25.0/24
+          gateway: 10.53.25.1
+
+volumes:
+  tak-server-data:

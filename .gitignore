@@ -8,7 +8,14 @@ pcaps/
 # Local environment overrides
 .env
 
-# Python bytecode caches & local virtualenvs
+# Python virtualenvs & caches
+.venv/
+.venv-mobile-ops/
 __pycache__/
 *.pyc
-.venv-mobile-ops/
+.pytest_cache/
+*.egg-info/
+
+# Gradle / Java build outputs
+.gradle/
+plugins/takx-ntpf-plugin/build/
