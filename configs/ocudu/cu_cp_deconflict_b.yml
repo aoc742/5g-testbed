@@ -1,0 +1,62 @@
+# OCUDU CU-CP Configuration — Mobile Network B (gnb_id=412, PCI=2, Zero Xn Link)
+# Periodical intra-frequency measurement reporting enabled (no pre-listed ncells -> blind foreign PCI discovery)
+
+gnb_id: 412
+gnb_id_bit_length: 22
+
+buffer_pool:
+  nof_segments: 32768
+
+cu_cp:
+  request_pdu_session_timeout: 40
+  inactivity_timer: 7200
+
+  mobility:
+    trigger_handover_from_measurements: false
+    report_configs:
+      - report_cfg_id: 1
+        report_type: periodical
+        report_interval_ms: 480
+        periodic_ho_rsrp_offset_db: -1
+    cells:
+      - nr_cell_id: 0x670000
+        periodic_report_cfg_id: 1
+
+  amf:
+    addr: 10.53.1.2
+    port: 38412
+    bind_addr: 10.53.1.30
+    supported_tracking_areas:
+      - tac: 7
+        plmn_list:
+          - plmn: "00101"
+            tai_slice_support_list:
+              - sst: 1
+                sd: 66051  # 0x010203
+
+  e1ap:
+    bind_addr: 10.53.1.30
+
+  f1ap:
+    bind_addr: 10.53.1.30
+
+remote_control:
+  enabled: true
+  bind_addr: 0.0.0.0
+  port: 8010
+  auth_enabled: true
+  max_timestamp_skew_ms: 30000
+  fail_closed_unmapped: true
+  audit_log_enabled: true
+  role_hmac_secrets:
+    - "cnd-ici-operator:operator:ocudu-cnd-ici-dev-secret-network-b"
+
+log:
+  filename: /logs/ocudu/cu_cp_b.log
+  all_level: info
+
+pcap:
+  ngap_enable: true
+  ngap_filename: /pcaps/deconflict_cu_cp_b_ngap.pcap
+  f1ap_enable: true
+  f1ap_filename: /pcaps/deconflict_cu_cp_b_f1ap.pcap

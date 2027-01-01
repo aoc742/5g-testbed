@@ -820,3 +820,216 @@ TEST(ZmqRfBrokerIntegrationTest, NrdcSixNodeDualParentIsolationAndSubTickCutLink
   }
   ::zmq_ctx_term(ctx);
 }
+
+TEST(ChannelMatrixTest, FrequencyOverlapLegacyCoChannelPartialAndIsolation)
+{
+  channel_matrix mat({"du_a", "ue_a"});
+  ASSERT_TRUE(mat.set_bidir("du_a", "ue_a", link_params{0.0, 0, false}));
+
+  std::vector<cf_t>        tx(8, cf_t{2.0f, -1.0f});
+  std::vector<cf_t>        rx(8);
+  std::vector<const cf_t*> tx_in  = {tx.data(), nullptr};
+  std::vector<cf_t*>       rx_out = {nullptr, rx.data()};
+
+  // 1. Default legacy mode (center_freq_hz == 0.0 on both) -> overlap = 1.0.
+  EXPECT_DOUBLE_EQ(mat.get_node_rf(0).center_freq_hz, 0.0);
+  EXPECT_DOUBLE_EQ(mat.get_node_rf(0).bandwidth_hz, 20e6);
+  mat.mix_block(tx_in, rx_out, tx.size());
+  EXPECT_NEAR(rx[0].real(), 2.0f, 1e-6f);
+  EXPECT_NEAR(rx[0].imag(), -1.0f, 1e-6f);
+
+  // 2. Only one node configured with carrier frequency -> still legacy overlap = 1.0.
+  ASSERT_TRUE(mat.set_node_freq("du_a", 3489420000.0, 20e6));
+  mat.mix_block(tx_in, rx_out, tx.size());
+  EXPECT_NEAR(rx[0].real(), 2.0f, 1e-6f);
+  EXPECT_NEAR(rx[0].imag(), -1.0f, 1e-6f);
+
+  // 3. Co-channel (identical carrier frequency) -> overlap = 1.0.
+  ASSERT_TRUE(mat.set_node_freq("ue_a", 3489420000.0, 20e6));
+  mat.mix_block(tx_in, rx_out, tx.size());
+  EXPECT_NEAR(rx[0].real(), 2.0f, 1e-6f);
+  EXPECT_NEAR(rx[0].imag(), -1.0f, 1e-6f);
+
+  // 4. Partial overlap: 10 MHz separation on 20 MHz BW -> overlap = 0.5 amplitude.
+  ASSERT_TRUE(mat.set_node_freq("ue_a", 3499420000.0, 20e6));
+  mat.mix_block(tx_in, rx_out, tx.size());
+  EXPECT_NEAR(rx[0].real(), 1.0f, 1e-5f);
+  EXPECT_NEAR(rx[0].imag(), -0.5f, 1e-5f);
+
+  // 5. Asymmetric bandwidths use min(tx_bw, rx_bw): 40 MHz vs 20 MHz, 10 MHz sep -> eff_bw = 20 MHz, overlap = 0.5.
+  ASSERT_TRUE(mat.set_node_freq("du_a", 3489420000.0, 40e6));
+  ASSERT_TRUE(mat.set_node_freq("ue_a", 3499420000.0, 20e6));
+  mat.mix_block(tx_in, rx_out, tx.size());
+  EXPECT_NEAR(rx[0].real(), 1.0f, 1e-5f);
+  EXPECT_NEAR(rx[0].imag(), -0.5f, 1e-5f);
+
+  // 6. Non-overlapping: sep == 20 MHz on 20 MHz eff_bw -> overlap = 0.0 (complete isolation).
+  ASSERT_TRUE(mat.set_node_freq("du_a", 3489420000.0, 20e6));
+  ASSERT_TRUE(mat.set_node_freq("ue_a", 3509420000.0, 20e6));
+  mat.mix_block(tx_in, rx_out, tx.size());
+  for (const auto& s : rx) {
+    EXPECT_FLOAT_EQ(s.real(), 0.0f);
+    EXPECT_FLOAT_EQ(s.imag(), 0.0f);
+  }
+
+  // 7. Wide separation (100 MHz) -> overlap = 0.0 (complete isolation).
+  ASSERT_TRUE(mat.set_node_freq("ue_a", 3589420000.0, 20e6));
+  mat.mix_block(tx_in, rx_out, tx.size());
+  for (const auto& s : rx) {
+    EXPECT_FLOAT_EQ(s.real(), 0.0f);
+    EXPECT_FLOAT_EQ(s.imag(), 0.0f);
+  }
+
+  // 8. Resetting UE back to legacy center_freq_hz = 0.0 restores full coupling.
+  ASSERT_TRUE(mat.set_node_freq("ue_a", 0.0, 20e6));
+  mat.mix_block(tx_in, rx_out, tx.size());
+  EXPECT_NEAR(rx[0].real(), 2.0f, 1e-6f);
+  EXPECT_NEAR(rx[0].imag(), -1.0f, 1e-6f);
+}
+
+TEST(ChannelMatrixTest, AwgnNoiseCalibrationDeterminismAndDisableThreshold)
+{
+  constexpr size_t kN = 16384;
+  channel_matrix   mat({"du_a", "ue_a", "ue_b"});
+  ASSERT_TRUE(mat.set_link("du_a", "ue_a", link_params{0.0, 0, false}));
+  ASSERT_TRUE(mat.set_link("du_a", "ue_b", link_params{0.0, 0, false}));
+
+  std::vector<cf_t>        silent(kN, cf_t{0.0f, 0.0f});
+  std::vector<cf_t>        rx_a(kN), rx_b(kN);
+  std::vector<const cf_t*> tx_in  = {silent.data(), nullptr, nullptr};
+  std::vector<cf_t*>       rx_out = {nullptr, rx_a.data(), rx_b.data()};
+
+  // 1. Default -200 dBFS produces exact zero noise.
+  EXPECT_DOUBLE_EQ(mat.get_node_rf(1).noise_dbfs, -200.0);
+  mat.mix_block(tx_in, rx_out, kN);
+  for (size_t i = 0; i < kN; ++i) {
+    EXPECT_FLOAT_EQ(rx_a[i].real(), 0.0f);
+    EXPECT_FLOAT_EQ(rx_a[i].imag(), 0.0f);
+  }
+
+  // 2. Boundary <= -160.0 dBFS keeps AWGN disabled.
+  ASSERT_TRUE(mat.set_node_noise("ue_a", -160.0));
+  mat.mix_block(tx_in, rx_out, kN);
+  for (size_t i = 0; i < kN; ++i) {
+    EXPECT_FLOAT_EQ(rx_a[i].real(), 0.0f);
+    EXPECT_FLOAT_EQ(rx_a[i].imag(), 0.0f);
+  }
+
+  // 3. Calibrated AWGN at -40 dBFS (expected complex RMS = 10^(-40/20) = 0.01).
+  ASSERT_TRUE(mat.set_node_noise("ue_a", -40.0));
+  mat.mix_block(tx_in, rx_out, kN);
+
+  double sum_re = 0.0, sum_im = 0.0, sum_re2 = 0.0, sum_im2 = 0.0;
+  for (size_t i = 0; i < kN; ++i) {
+    sum_re += rx_a[i].real();
+    sum_im += rx_a[i].imag();
+    sum_re2 += static_cast<double>(rx_a[i].real()) * rx_a[i].real();
+    sum_im2 += static_cast<double>(rx_a[i].imag()) * rx_a[i].imag();
+    // ue_b remains noise-free (-200 dBFS).
+    EXPECT_FLOAT_EQ(rx_b[i].real(), 0.0f);
+    EXPECT_FLOAT_EQ(rx_b[i].imag(), 0.0f);
+  }
+  const double mean_re    = sum_re / static_cast<double>(kN);
+  const double mean_im    = sum_im / static_cast<double>(kN);
+  const double rms_re     = std::sqrt(sum_re2 / static_cast<double>(kN));
+  const double rms_im     = std::sqrt(sum_im2 / static_cast<double>(kN));
+  const double rms_total  = std::sqrt((sum_re2 + sum_im2) / static_cast<double>(kN));
+  const double target_rms = std::pow(10.0, -40.0 / 20.0);
+
+  EXPECT_NEAR(mean_re, 0.0, target_rms * 0.05);
+  EXPECT_NEAR(mean_im, 0.0, target_rms * 0.05);
+  EXPECT_NEAR(rms_re, target_rms / std::sqrt(2.0), target_rms * 0.03);
+  EXPECT_NEAR(rms_im, target_rms / std::sqrt(2.0), target_rms * 0.03);
+  EXPECT_NEAR(rms_total, target_rms, target_rms * 0.03);
+
+  // 4. Calibrated AWGN at -75 dBFS.
+  ASSERT_TRUE(mat.set_node_noise("ue_a", -75.0));
+  mat.mix_block(tx_in, rx_out, kN);
+  double power_75 = 0.0;
+  for (size_t i = 0; i < kN; ++i) {
+    power_75 += std::norm(rx_a[i]);
+  }
+  const double rms_75    = std::sqrt(power_75 / static_cast<double>(kN));
+  const double target_75 = std::pow(10.0, -75.0 / 20.0);
+  EXPECT_NEAR(rms_75, target_75, target_75 * 0.03);
+
+  // 5. Deterministic seeding across independent channel_matrix instances.
+  channel_matrix mat_det1({"du_a", "ue_a"});
+  channel_matrix mat_det2({"du_a", "ue_a"});
+  ASSERT_TRUE(mat_det1.set_node_noise("ue_a", -60.0));
+  ASSERT_TRUE(mat_det2.set_node_noise("ue_a", -60.0));
+  std::vector<cf_t>        det1(64), det2(64);
+  std::vector<const cf_t*> det_tx  = {nullptr, nullptr};
+  std::vector<cf_t*>       det_rx1 = {nullptr, det1.data()};
+  std::vector<cf_t*>       det_rx2 = {nullptr, det2.data()};
+  mat_det1.mix_block(det_tx, det_rx1, 64);
+  mat_det2.mix_block(det_tx, det_rx2, 64);
+  for (size_t i = 0; i < 64; ++i) {
+    EXPECT_FLOAT_EQ(det1[i].real(), det2[i].real());
+    EXPECT_FLOAT_EQ(det1[i].imag(), det2[i].imag());
+  }
+
+  // 6. Disabling noise again (-200 dBFS) restores exact zero output.
+  ASSERT_TRUE(mat.set_node_noise("ue_a", -200.0));
+  mat.mix_block(tx_in, rx_out, kN);
+  for (size_t i = 0; i < kN; ++i) {
+    EXPECT_FLOAT_EQ(rx_a[i].real(), 0.0f);
+    EXPECT_FLOAT_EQ(rx_a[i].imag(), 0.0f);
+  }
+}
+
+TEST(ChannelMatrixTest, SetFreqSetNoiseJsonValidationAndStatusSerialization)
+{
+  channel_matrix mat({"du_a", "ue_a"});
+
+  // Default status includes center_freq_hz, bandwidth_hz, noise_dbfs alongside legacy fields.
+  std::string st_default = mat.handle_json_command(R"({"cmd":"status"})");
+  EXPECT_NE(st_default.find(R"("name":"du_a","attached":false,"tx_blocks":0,"rx_blocks":0,"center_freq_hz":0,"bandwidth_hz":20000000,"noise_dbfs":-200)"),
+            std::string::npos)
+      << st_default;
+
+  // Valid set_freq with explicit bandwidth_hz.
+  std::string freq_ok = mat.handle_json_command(
+      R"({"cmd":"set_freq","node":"du_a","center_freq_hz":3489420000,"bandwidth_hz":20000000})");
+  EXPECT_EQ(freq_ok, R"({"ok":true,"node":"du_a","center_freq_hz":3489420000,"bandwidth_hz":20000000})");
+
+  // Valid set_freq omitting bandwidth_hz defaults to 20 MHz.
+  std::string freq_def_bw = mat.handle_json_command(
+      R"({"cmd":"set_freq","node":"ue_a","center_freq_hz":3509420000})");
+  EXPECT_EQ(freq_def_bw, R"({"ok":true,"node":"ue_a","center_freq_hz":3509420000,"bandwidth_hz":20000000})");
+
+  // Invalid set_freq requests are rejected cleanly.
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"set_freq","node":"du_a"})").find(R"("ok":false)"), std::string::npos);
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"set_freq","center_freq_hz":3489420000})").find(R"("ok":false)"),
+            std::string::npos);
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"set_freq","node":"unknown","center_freq_hz":3489420000})")
+                .find(R"("ok":false)"),
+            std::string::npos);
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"set_freq","node":"du_a","center_freq_hz":-100})")
+                .find(R"("ok":false)"),
+            std::string::npos);
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"set_freq","node":"du_a","center_freq_hz":3489420000,"bandwidth_hz":0})")
+                .find(R"("ok":false)"),
+            std::string::npos);
+
+  // Valid set_noise request.
+  std::string noise_ok = mat.handle_json_command(R"({"cmd":"set_noise","node":"ue_a","noise_dbfs":-75.0})");
+  EXPECT_EQ(noise_ok, R"({"ok":true,"node":"ue_a","noise_dbfs":-75})");
+
+  // Invalid set_noise requests are rejected cleanly.
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"set_noise","node":"ue_a"})").find(R"("ok":false)"), std::string::npos);
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"set_noise","noise_dbfs":-75.0})").find(R"("ok":false)"),
+            std::string::npos);
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"set_noise","node":"unknown","noise_dbfs":-75.0})")
+                .find(R"("ok":false)"),
+            std::string::npos);
+
+  // Updated status reflects new RF parameters for each node.
+  std::string st_updated = mat.handle_json_command(R"({"cmd":"status"})");
+  EXPECT_NE(st_updated.find(R"("name":"du_a","attached":false,"tx_blocks":0,"rx_blocks":0,"center_freq_hz":3489420000,"bandwidth_hz":20000000,"noise_dbfs":-200)"),
+            std::string::npos)
+      << st_updated;
+  EXPECT_NE(st_updated.find(R"("name":"ue_a","attached":false,"tx_blocks":0,"rx_blocks":0,"center_freq_hz":3509420000,"bandwidth_hz":20000000,"noise_dbfs":-75)"),
+            std::string::npos)
+      << st_updated;
+}

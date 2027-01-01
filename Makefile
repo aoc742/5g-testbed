@@ -6,6 +6,7 @@ COMPOSE := docker compose
         test-ocudu test-duranta test-broker test-all verify-traceability sync-traceability verify-pcap e2e-baseline e2e-ims \
         verify-defense-traceability test-defense verify-defense-configs verify-defense-fast verify-defense \
         setup-mobile-ops-venv verify-mobile-ops-traceability test-mobile-ops-ocudu test-mobile-ops-services verify-mobile-ops-fast verify-mobile-ops \
+        test-deconfliction-ocudu test-deconfliction-broker test-deconfliction-services verify-deconfliction-traceability verify-deconfliction-fast e2e-deconfliction verify-deconfliction down-deconfliction \
         verify-phase3 verify-phase4 verify-phase5 phase6-2hop verify-phase6 phase7-tdd phase7-miab verify-phase7 phase8-nrdc verify-phase8 verify-ota-hil phase9-ota-sec verify-phase9 status-all commit-phase push-all \
         ntpf-image ntpf-up ntpf-down ntpf-logs ntpf-test ntpf-local \
         takx-plugin-test takx-plugin-build tak-server-up tak-server-down tak-server-test ue-tak-route takx-bridge-up takx-bridge-down takx-bridge-test \
@@ -426,3 +427,30 @@ dapp-prb-blanking-deck: dapp-prb-blanking-plots
 dapp-prb-blanking-profiles:
 	docker run --rm -v $(CURDIR):/workspace ocudu-dapp-dev:ubuntu24.04 \
 		python3 /workspace/dapps/prb-blanking/e3_controller/prb_blanking_e3_controller.py list-profiles
+
+# =============================================================================
+# Co-Located Mobile 5G Network Deconfliction & ICI Resolution (CND-ICI) Targets
+# =============================================================================
+test-deconfliction-ocudu:
+	@CTR=$$(docker ps --format '{{.Names}}' | grep -E '^(ocudu-cu-cp|cu-cp-a)$$' | head -n1); \
+	if [ -z "$$CTR" ]; then echo "ERROR: Start either default stack (make up) or deconfliction stack first."; exit 1; fi; \
+	docker exec $(DOCKER_TTY) $$CTR bash -lc "cmake -S /workspace/ocudu -B /workspace/ocudu-build -DBUILD_TESTS=ON && cmake --build /workspace/ocudu-build --target defense_antijam_test cell_meas_manager_test -j$(BUILD_JOBS) && /workspace/ocudu-build/tests/unittests/scheduler/defense_antijam_test && /workspace/ocudu-build/tests/unittests/cu_cp/cell_meas_manager/cell_meas_manager_test"
+
+test-deconfliction-broker:
+	docker run --rm -v $(CURDIR)/tools/zmq-rf-broker:/tools/zmq-rf-broker:ro ocudu-dev:ubuntu24.04 bash -lc "cmake -S /tools/zmq-rf-broker -B /tmp/broker-build -GNinja -DBUILD_TESTING=ON && cmake --build /tmp/broker-build -j$(BUILD_JOBS) && ctest --test-dir /tmp/broker-build --output-on-failure"
+
+test-deconfliction-services: setup-mobile-ops-venv
+	PYTHONPATH=. .venv-mobile-ops/bin/pytest -v tests/deconfliction/
+
+verify-deconfliction-traceability:
+	python3 scripts/verify_deconfliction_traceability.py
+
+verify-deconfliction-fast: verify-deconfliction-traceability test-deconfliction-broker test-deconfliction-services test-deconfliction-ocudu
+
+e2e-deconfliction: setup-mobile-ops-venv
+	PYTHONPATH=. .venv-mobile-ops/bin/python3 scripts/run_e2e_deconfliction.py
+
+verify-deconfliction: verify-deconfliction-fast e2e-deconfliction
+
+down-deconfliction:
+	$(COMPOSE) -f docker-compose.deconfliction.yml down

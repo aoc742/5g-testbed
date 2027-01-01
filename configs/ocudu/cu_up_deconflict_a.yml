@@ -1,0 +1,28 @@
+# OCUDU CU-UP Configuration — Mobile Network A (gnb_id=411)
+
+gnb_id: 411
+gnb_id_bit_length: 22
+
+buffer_pool:
+  nof_segments: 65536
+
+cu_up:
+  plmn_list:
+    - "00101"
+
+  e1ap:
+    gateways:
+      - addrs: 10.53.1.10
+        bind_addrs: 10.53.1.11
+
+  ngu:
+    socket:
+      - bind_addr: 10.53.1.11
+
+  f1u:
+    socket:
+      - bind_addr: 10.53.2.11
+
+log:
+  filename: /logs/ocudu/cu_up_a.log
+  all_level: info

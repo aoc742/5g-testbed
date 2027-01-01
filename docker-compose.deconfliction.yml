@@ -1,0 +1,293 @@
+name: ocudu-duranta-5g
+
+# Co-Located Mobile Private 5G Network Deconfliction & ICI Testbed (CND-ICI)
+# Two independent mobile private 5G networks sharing Band n78 (dl_arfcn=632628, 20 MHz, 51 PRBs, 30 kHz SCS)
+# with ZERO Xn-C / Xn-U link between them, connected via zmq-rf-broker for dynamic proximity/interference sweeps:
+#
+#   Network A (gnb_id=411, PCI=1, IMSI 001010123456780):
+#     - cu-cp-a       (10.53.1.10, WS OAM :8000)
+#     - cu-up-a       (10.53.1.11, 10.53.2.11)
+#     - du-a          (10.53.1.12, 10.53.2.12, WS OAM :8001)
+#     - ue-a          (10.53.1.20)
+#
+#   Network B (gnb_id=412, PCI=2, IMSI 001010123456781):
+#     - cu-cp-b       (10.53.1.30, WS OAM :8010)
+#     - cu-up-b       (10.53.1.31, 10.53.2.31)
+#     - du-b          (10.53.1.32, 10.53.2.32, WS OAM :8002)
+#     - ue-b          (10.53.1.21)
+#
+#   Virtual RF Matrix:
+#     - zmq-rf-broker (10.53.1.15, control TCP :5555)
+
+include:
+  - docker-compose.aether-core.yml
+
+x-ocudu-common: &ocudu-common
+  image: ocudu-dev:ubuntu24.04
+  tty: true
+  stdin_open: true
+  cap_add:
+    - NET_ADMIN
+    - SYS_PTRACE
+  security_opt:
+    - seccomp:unconfined
+  environment:
+    RUN_MODE: ${RUN_MODE:-dev}
+    BUILD_JOBS: ${BUILD_JOBS:-6}
+    CCACHE_DIR: /ccache
+  volumes:
+    - ./src/ocudu:/workspace/ocudu
+    - ./configs/ocudu:/configs:ro
+    - ./logs:/logs
+    - ./pcaps:/pcaps
+    - ocudu-build:/workspace/ocudu-build
+    - ocudu-ccache:/ccache
+
+services:
+  cu-cp-a:
+    <<: *ocudu-common
+    container_name: cu-cp-a
+    hostname: cu-cp-a
+    depends_on:
+      aether-amf:
+        condition: service_healthy
+      aether-upf-pfcp:
+        condition: service_healthy
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: cu_cp
+      OCUDU_CONFIG: /configs/cu_cp_deconflict_a.yml
+    ports:
+      - "8000:8000"
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.10
+
+  cu-up-a:
+    <<: *ocudu-common
+    container_name: cu-up-a
+    hostname: cu-up-a
+    depends_on:
+      - cu-cp-a
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: cu_up
+      OCUDU_CONFIG: /configs/cu_up_deconflict_a.yml
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.11
+      f1u_net:
+        ipv4_address: 10.53.2.11
+
+  du-a:
+    <<: *ocudu-common
+    container_name: du-a
+    hostname: du-a
+    depends_on:
+      cu-cp-a:
+        condition: service_started
+      cu-up-a:
+        condition: service_started
+      zmq-rf-broker:
+        condition: service_healthy
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: du
+      OCUDU_CONFIG: /configs/du_deconflict_a.yml
+    ports:
+      - "8001:8001"
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.12
+      f1u_net:
+        ipv4_address: 10.53.2.12
+
+  cu-cp-b:
+    <<: *ocudu-common
+    container_name: cu-cp-b
+    hostname: cu-cp-b
+    depends_on:
+      aether-amf:
+        condition: service_healthy
+      aether-upf-pfcp:
+        condition: service_healthy
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: cu_cp
+      OCUDU_CONFIG: /configs/cu_cp_deconflict_b.yml
+    ports:
+      - "8010:8010"
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.30
+
+  cu-up-b:
+    <<: *ocudu-common
+    container_name: cu-up-b
+    hostname: cu-up-b
+    depends_on:
+      - cu-cp-b
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: cu_up
+      OCUDU_CONFIG: /configs/cu_up_deconflict_b.yml
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.31
+      f1u_net:
+        ipv4_address: 10.53.2.31
+
+  du-b:
+    <<: *ocudu-common
+    container_name: du-b
+    hostname: du-b
+    depends_on:
+      cu-cp-b:
+        condition: service_started
+      cu-up-b:
+        condition: service_started
+      zmq-rf-broker:
+        condition: service_healthy
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      OCUDU_ROLE: du
+      OCUDU_CONFIG: /configs/du_deconflict_b.yml
+    ports:
+      - "8002:8002"
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.32
+      f1u_net:
+        ipv4_address: 10.53.2.32
+
+  zmq-rf-broker:
+    image: ocudu-dev:ubuntu24.04
+    container_name: zmq-rf-broker
+    hostname: zmq-rf-broker
+    volumes:
+      - ./tools/zmq-rf-broker:/tools/zmq-rf-broker:ro
+      - ./configs/broker:/configs/broker:ro
+      - broker-build:/workspace/broker-build
+    entrypoint:
+      - bash
+      - -lc
+      - >-
+        set -e;
+        if [ ! -x /workspace/broker-build/zmq-rf-broker ] || [ -n "$$(find /tools/zmq-rf-broker/src /tools/zmq-rf-broker/CMakeLists.txt -newer /workspace/broker-build/zmq-rf-broker -print -quit 2>/dev/null)" ]; then
+          cmake -S /tools/zmq-rf-broker -B /workspace/broker-build -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF &&
+          cmake --build /workspace/broker-build --target zmq-rf-broker -j$${BUILD_JOBS:-6};
+        fi;
+        exec /workspace/broker-build/zmq-rf-broker --config /configs/broker/deconfliction_2net_2du_2ue.conf
+    ports:
+      - "5555:5555"
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.15
+    healthcheck:
+      test: ["CMD-SHELL", "ss -ltn | grep -q ':5555'"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  ue-a:
+    image: duranta-ue-dev:ubuntu24.04
+    container_name: ue-a
+    hostname: ue-a
+    tty: true
+    stdin_open: true
+    depends_on:
+      du-a:
+        condition: service_started
+      zmq-rf-broker:
+        condition: service_healthy
+    cap_add:
+      - NET_ADMIN
+      - SYS_PTRACE
+    security_opt:
+      - seccomp:unconfined
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      UE_CONFIG: /configs/ue_deconflict_a.conf
+    volumes:
+      - ./src/openairinterface5g:/workspace/openairinterface5g
+      - ./configs/duranta:/configs:ro
+      - ./logs:/logs
+      - ./pcaps:/pcaps
+      - duranta-build:/workspace/duranta-build
+      - duranta-ccache:/ccache
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.20
+
+  ue-b:
+    image: duranta-ue-dev:ubuntu24.04
+    container_name: ue-b
+    hostname: ue-b
+    tty: true
+    stdin_open: true
+    depends_on:
+      du-b:
+        condition: service_started
+      zmq-rf-broker:
+        condition: service_healthy
+    cap_add:
+      - NET_ADMIN
+      - SYS_PTRACE
+    security_opt:
+      - seccomp:unconfined
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      RUN_MODE: ${RUN_MODE:-dev}
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      CCACHE_DIR: /ccache
+      UE_CONFIG: /configs/ue_deconflict_b.conf
+    volumes:
+      - ./src/openairinterface5g:/workspace/openairinterface5g
+      - ./configs/duranta:/configs:ro
+      - ./logs:/logs
+      - ./pcaps:/pcaps
+      - duranta-build:/workspace/duranta-build
+      - duranta-ccache:/ccache
+    networks:
+      ran_net:
+        ipv4_address: 10.53.1.21
+
+networks:
+  ran_net:
+    name: ocudu_ran_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.53.1.0/24
+          gateway: 10.53.1.1
+  f1u_net:
+    name: ocudu_f1u_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.53.2.0/24
+          gateway: 10.53.2.1
+
+volumes:
+  ocudu-build:
+  ocudu-ccache:
+  duranta-build:
+  duranta-ccache:
+  broker-build:

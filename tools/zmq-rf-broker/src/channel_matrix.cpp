@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <iomanip>
 #include <iostream>
 #include <optional>
 #include <sstream>
@@ -15,7 +16,19 @@ namespace iab::rf_broker {
 
 namespace {
 
-constexpr double SILENCE_ATTEN_DB = 120.0;
+constexpr double SILENCE_ATTEN_DB       = 120.0;
+constexpr double AWGN_DISABLE_THRESH_DB = -160.0;
+constexpr double DEFAULT_BANDWIDTH_HZ   = 20e6;
+
+std::string format_json_number(double val)
+{
+  if (val == 0.0) {
+    val = 0.0;
+  }
+  std::ostringstream os;
+  os << std::setprecision(15) << val;
+  return os.str();
+}
 
 std::optional<std::string> extract_json_string(const std::string& json, const std::string& key)
 {
@@ -195,12 +208,15 @@ void delay_line::accumulate_delayed(cf_t* dst, size_t count, uint32_t delay_samp
 channel_matrix::channel_matrix(std::vector<std::string> node_names, size_t max_delay_samples) :
   node_names_(std::move(node_names)),
   links_(node_names_.size() * node_names_.size()),
+  node_rf_(node_names_.size()),
   audit_node_stats_(node_names_.size())
 {
   delays_.reserve(node_names_.size());
+  rx_rngs_.reserve(node_names_.size());
   for (size_t i = 0; i < node_names_.size(); ++i) {
     name_to_idx_[node_names_[i]] = static_cast<int>(i);
     delays_.emplace_back(max_delay_samples);
+    rx_rngs_.emplace_back(static_cast<uint32_t>(0x5A4D5101u + i * 2654435761u));
   }
 }
 
@@ -273,10 +289,40 @@ bool channel_matrix::cut_link(const std::string& a_name, const std::string& b_na
   return true;
 }
 
+bool channel_matrix::set_node_freq(const std::string& node_name, double center_freq_hz, double bandwidth_hz)
+{
+  const int idx = find_node(node_name);
+  if (idx < 0 || !std::isfinite(center_freq_hz) || center_freq_hz < 0.0 ||
+      !std::isfinite(bandwidth_hz) || bandwidth_hz <= 0.0) {
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  node_rf_[static_cast<size_t>(idx)].center_freq_hz = center_freq_hz;
+  node_rf_[static_cast<size_t>(idx)].bandwidth_hz   = bandwidth_hz;
+  return true;
+}
+
+bool channel_matrix::set_node_noise(const std::string& node_name, double noise_dbfs)
+{
+  const int idx = find_node(node_name);
+  if (idx < 0 || !std::isfinite(noise_dbfs)) {
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  node_rf_[static_cast<size_t>(idx)].noise_dbfs = noise_dbfs;
+  return true;
+}
+
 link_params channel_matrix::get_link(size_t tx_idx, size_t rx_idx) const
 {
   std::lock_guard<std::mutex> lock(mutex_);
   return links_.at(tx_idx * node_names_.size() + rx_idx);
+}
+
+node_rf_params channel_matrix::get_node_rf(size_t node_idx) const
+{
+  std::lock_guard<std::mutex> lock(mutex_);
+  return node_rf_.at(node_idx);
 }
 
 bool channel_matrix::is_link_active(size_t tx_idx, size_t rx_idx) const
@@ -411,8 +457,9 @@ void channel_matrix::mix_block(const std::vector<const cf_t*>& tx_inputs,
     return;
   }
 
-  // Snapshot link parameters under lock so sample math runs without holding the mutex.
+  // Snapshot link and RF parameters under lock so sample math runs without holding the mutex.
   std::vector<link_params>    snapshot;
+  std::vector<node_rf_params> rf_snapshot;
   std::vector<cut_link_event> applied_cuts;
   bool                        do_audit        = false;
   double                      power_threshold = 1e-10;
@@ -420,6 +467,7 @@ void channel_matrix::mix_block(const std::vector<const cf_t*>& tx_inputs,
     std::lock_guard<std::mutex> lock(mutex_);
     ++mix_block_seq_;
     snapshot        = links_;
+    rf_snapshot     = node_rf_;
     do_audit        = audit_enabled_;
     power_threshold = audit_power_threshold_;
     if (!pending_cuts_.empty()) {
@@ -457,14 +505,38 @@ void channel_matrix::mix_block(const std::vector<const cf_t*>& tx_inputs,
       continue;
     }
     std::fill_n(rx_outputs[rx], count, cf_t{0.0f, 0.0f});
+    const double rx_freq = rf_snapshot[rx].center_freq_hz;
+    const double rx_bw   = rf_snapshot[rx].bandwidth_hz;
     for (size_t tx = 0; tx < n; ++tx) {
       if (tx == rx) {
         continue;
       }
       const link_params& lp   = snapshot[tx * n + rx];
-      const float        gain = lp.linear_gain();
+      float              gain = lp.linear_gain();
       if (gain > 0.0f) {
-        delays_[tx].accumulate_delayed(rx_outputs[rx], count, lp.delay_samples, gain);
+        const double tx_freq = rf_snapshot[tx].center_freq_hz;
+        if (tx_freq > 0.0 && rx_freq > 0.0) {
+          const double sep_hz  = std::abs(tx_freq - rx_freq);
+          const double eff_bw  = std::min(rf_snapshot[tx].bandwidth_hz, rx_bw);
+          const double overlap = (eff_bw > 0.0) ? std::max(0.0, 1.0 - sep_hz / eff_bw) : 1.0;
+          gain *= static_cast<float>(overlap);
+        }
+        if (gain > 0.0f) {
+          delays_[tx].accumulate_delayed(rx_outputs[rx], count, lp.delay_samples, gain);
+        }
+      }
+    }
+    const double noise_dbfs = rf_snapshot[rx].noise_dbfs;
+    if (noise_dbfs > AWGN_DISABLE_THRESH_DB) {
+      const double noise_rms = std::pow(10.0, noise_dbfs / 20.0);
+      const float  sigma     = static_cast<float>(noise_rms / std::sqrt(2.0));
+      if (sigma > 0.0f && std::isfinite(sigma)) {
+        std::normal_distribution<float> dist(0.0f, sigma);
+        auto&                           rng = rx_rngs_[rx];
+        cf_t*                           dst = rx_outputs[rx];
+        for (size_t s = 0; s < count; ++s) {
+          dst[s] += cf_t{dist(rng), dist(rng)};
+        }
       }
     }
   }
@@ -594,6 +666,36 @@ std::string channel_matrix::handle_json_command(const std::string&           cmd
       return R"({"ok":false,"error":"unknown or identical node names"})";
     }
     return R"({"ok":true,"cmd":"set_bidir"})";
+  }
+
+  if (*cmd == "set_freq") {
+    auto node           = extract_json_string(cmd_line, "node");
+    auto center_freq_hz = extract_json_number(cmd_line, "center_freq_hz");
+    if (!node || !center_freq_hz) {
+      return R"({"ok":false,"error":"set_freq requires node and center_freq_hz"})";
+    }
+    const double bandwidth_hz = extract_json_number(cmd_line, "bandwidth_hz").value_or(DEFAULT_BANDWIDTH_HZ);
+    if (!set_node_freq(*node, *center_freq_hz, bandwidth_hz)) {
+      return R"({"ok":false,"error":"unknown node or invalid frequency parameters"})";
+    }
+    std::ostringstream os;
+    os << R"({"ok":true,"node":")" << *node << R"(","center_freq_hz":)" << format_json_number(*center_freq_hz)
+       << R"(,"bandwidth_hz":)" << format_json_number(bandwidth_hz) << '}';
+    return os.str();
+  }
+
+  if (*cmd == "set_noise") {
+    auto node       = extract_json_string(cmd_line, "node");
+    auto noise_dbfs = extract_json_number(cmd_line, "noise_dbfs");
+    if (!node || !noise_dbfs) {
+      return R"({"ok":false,"error":"set_noise requires node and noise_dbfs"})";
+    }
+    if (!set_node_noise(*node, *noise_dbfs)) {
+      return R"({"ok":false,"error":"unknown node or invalid noise_dbfs"})";
+    }
+    std::ostringstream os;
+    os << R"({"ok":true,"node":")" << *node << R"(","noise_dbfs":)" << format_json_number(*noise_dbfs) << '}';
+    return os.str();
   }
 
   if (*cmd == "cut_link") {
@@ -733,7 +835,10 @@ std::string channel_matrix::handle_json_command(const std::string&           cmd
       const uint64_t rxb = (i < rx_blocks.size()) ? rx_blocks[i] : 0;
       const uint64_t txb = (i < tx_blocks.size()) ? tx_blocks[i] : 0;
       os << R"({"name":")" << node_names_[i] << R"(","attached":)" << (att ? "true" : "false")
-         << R"(,"tx_blocks":)" << txb << R"(,"rx_blocks":)" << rxb << "}";
+         << R"(,"tx_blocks":)" << txb << R"(,"rx_blocks":)" << rxb
+         << R"(,"center_freq_hz":)" << format_json_number(node_rf_[i].center_freq_hz)
+         << R"(,"bandwidth_hz":)" << format_json_number(node_rf_[i].bandwidth_hz)
+         << R"(,"noise_dbfs":)" << format_json_number(node_rf_[i].noise_dbfs) << "}";
     }
     os << R"(],"links":[)";
     bool first = true;

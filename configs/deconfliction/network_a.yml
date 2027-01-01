@@ -1,0 +1,85 @@
+# Co-Located Mobile 5G Network Deconfliction & ICI Resolution (CND-ICI)
+# Network A (Alpha Tactical Bubble: gnb_id=411, PCI=1)
+
+network_id: "network-a"
+mission_priority: 100
+
+# Master enable toggle: set to false for observe-only mode (zero OAM mutations)
+enabled: true
+
+cell:
+  cell_index: 0
+  gnb_id: 411
+  pci: 1
+  dl_arfcn: 632628
+  nof_prbs: 51
+  prach_root_seq_idx: 0
+
+oam:
+  du_ws_url: "ws://127.0.0.1:8001"
+  cu_cp_ws_url: "ws://127.0.0.1:8000"
+  actor: "cnd-ici-operator"
+  role: "operator"
+  hmac_secret: "ocudu-cnd-ici-dev-secret-network-a"
+  timeout_s: 5.0
+
+# Peer-to-peer HMAC-authenticated negotiation (disable for pure DDIL autonomous fallback)
+peer_coordination:
+  enabled: true
+  peer_urls:
+    - "http://127.0.0.1:8092"
+  shared_secret: "cnd-ici-peer-shared-secret-dev"
+  max_skew_ms: 30000
+  peer_ttl_s: 15.0
+  http_timeout_s: 2.0
+  num_networks: 2
+
+detector:
+  ewma_alpha: 0.35
+  onset_dwell_s: 3.0
+  clear_dwell_s: 10.0
+  mild_dl_bler: 0.08
+  severe_dl_bler: 0.20
+  mild_ul_bler: 0.08
+  severe_ul_bler: 0.20
+  mild_pusch_snr_db: 12.0
+  severe_pusch_snr_db: 6.0
+  mild_cqi: 9.0
+  severe_cqi: 5.0
+  mild_neighbor_rsrp_dbm: -95.0
+  severe_neighbor_rsrp_dbm: -82.0
+  critical_neighbor_rsrp_dbm: -75.0
+  mild_sir_db: 12.0
+  severe_sir_db: 5.0
+
+# Per-tier mitigation feature toggles
+mitigation:
+  power_backoff_enabled: true
+  prb_partitioning_enabled: true
+  carrier_migration_enabled: true
+  tier1_tx_backoff_db: 6.0
+  tier1_ul_sinr_backoff_db: 3.0
+  tier1_max_tx_backoff_db: 12.0
+  tier1_min_ue_cqi_floor: 6.0
+  tier1_min_pusch_snr_floor_db: 8.0
+  tier2_tx_backoff_db: 3.0
+  tier2_ul_sinr_backoff_db: 1.5
+  tier2_guard_prbs: 0
+  tier1_to_tier2_persist_s: 8.0
+  tier2_to_tier3_persist_s: 15.0
+  cooldown_s: 5.0
+  force_son_plan_on_critical: true
+
+# Optional secondary Class-B PRB Blanking dApp E3 bridge (disabled by default)
+dapp_e3_bridge:
+  enabled: false
+  socket_path: "/run/ocudu/dapp-management.sock"
+  instance_id: "prb-blanking-net-a"
+  direction: "both"
+  dry_run: false
+
+server:
+  host: "127.0.0.1"
+  port: 8091
+  loop_interval_s: 1.0
+  audit_history_size: 500

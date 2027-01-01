@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <mutex>
 #include <optional>
+#include <random>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -23,6 +24,12 @@ struct link_params {
 
   /// Linear amplitude gain; returns 0.0f if muted or attenuated >= 120 dB.
   [[nodiscard]] float linear_gain() const noexcept;
+};
+
+struct node_rf_params {
+  double center_freq_hz = 0.0;    ///< 0.0 = legacy frequency-agnostic baseband
+  double bandwidth_hz   = 20e6;   ///< Carrier bandwidth in Hz
+  double noise_dbfs     = -200.0; ///< Per-RX AWGN noise floor in dBFS (<= -160.0 disables AWGN)
 };
 
 struct node_config {
@@ -107,8 +114,11 @@ public:
   bool set_link(const std::string& tx_name, const std::string& rx_name, const link_params& params);
   bool set_bidir(const std::string& a_name, const std::string& b_name, const link_params& params);
   bool cut_link(const std::string& a_name, const std::string& b_name);
+  bool set_node_freq(const std::string& node_name, double center_freq_hz, double bandwidth_hz = 20e6);
+  bool set_node_noise(const std::string& node_name, double noise_dbfs);
 
-  [[nodiscard]] link_params get_link(size_t tx_idx, size_t rx_idx) const;
+  [[nodiscard]] link_params    get_link(size_t tx_idx, size_t rx_idx) const;
+  [[nodiscard]] node_rf_params get_node_rf(size_t node_idx) const;
 
   /// Returns true if `tx_idx -> rx_idx` currently has non-zero linear gain.
   [[nodiscard]] bool is_link_active(size_t tx_idx, size_t rx_idx) const;
@@ -139,7 +149,9 @@ private:
   std::unordered_map<std::string, int> name_to_idx_;
   mutable std::mutex                   mutex_;
   std::vector<link_params>             links_;  // row-major: tx * N + rx
+  std::vector<node_rf_params>          node_rf_;
   std::vector<delay_line>              delays_; // one per TX node
+  std::vector<std::mt19937>            rx_rngs_; // deterministic per-RX AWGN generator
   uint64_t                             mix_block_seq_ = 0;
   std::vector<cut_link_event>          pending_cuts_;
   std::optional<cut_link_event>        last_cut_;

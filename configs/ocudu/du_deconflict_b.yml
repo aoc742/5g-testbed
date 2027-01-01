@@ -1,0 +1,79 @@
+# OCUDU DU Configuration — Mobile Network B (gnb_id=412, PCI=2, Band n78 20 MHz)
+# CND-ICI Co-Located Network Deconfliction, Stealth Power Control & Tactical SON enabled.
+
+gnb_id: 412
+gnb_id_bit_length: 22
+gnb_du_id: 1
+
+buffer_pool:
+  nof_segments: 65536
+
+f1ap:
+  cu_cp_addr: 10.53.1.30
+  bind_addr: 10.53.1.32
+
+f1u:
+  socket:
+    - bind_addr: 10.53.2.32
+
+ru_sdr:
+  device_driver: zmq
+  device_args: tx_port=tcp://10.53.1.32:4560,rx_port=tcp://10.53.1.15:4660,base_srate=23.04e6
+  srate: 23.04
+  tx_gain: 0
+  rx_gain: 0
+
+cell_cfg:
+  dl_arfcn: 632628
+  band: 78
+  channel_bandwidth_MHz: 20
+  common_scs: 30
+  plmn: "00101"
+  tac: 7
+  pci: 2
+  pdcch:
+    common:
+      ss0_index: 0
+      coreset0_index: 6
+  prach:
+    prach_config_index: 159
+  pdsch:
+    mcs_table: qam64
+  pusch:
+    mcs_table: qam64
+  slicing:
+    - sst: 1
+      sd: 66051  # 0x010203
+
+remote_control:
+  enabled: true
+  bind_addr: 0.0.0.0
+  port: 8002
+  auth_enabled: true
+  max_timestamp_skew_ms: 30000
+  fail_closed_unmapped: true
+  audit_log_enabled: true
+  role_hmac_secrets:
+    - "cnd-ici-operator:operator:ocudu-cnd-ici-dev-secret-network-b"
+
+metrics:
+  enable_json: true
+  layers:
+    enable_sched: true
+
+defense:
+  deconfliction_enabled: true
+  stealth_power_enabled: true
+  antijam_enabled: true
+  tactical_son_enabled: true
+  tactical_son_pci_min: 1
+  tactical_son_pci_max: 100
+  tactical_son_cooldown_ms: 5000
+
+log:
+  filename: /logs/ocudu/du_b.log
+  all_level: info
+
+pcap:
+  mac_enable: true
+  mac_filename: /pcaps/deconflict_du_b_mac.pcap
