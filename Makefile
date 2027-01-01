@@ -7,6 +7,7 @@ COMPOSE := docker compose
         verify-defense-traceability test-defense verify-defense-configs verify-defense-fast verify-defense \
         setup-mobile-ops-venv verify-mobile-ops-traceability test-mobile-ops-ocudu test-mobile-ops-services verify-mobile-ops-fast verify-mobile-ops \
         test-deconfliction-ocudu test-deconfliction-broker test-deconfliction-services verify-deconfliction-traceability verify-deconfliction-fast e2e-deconfliction verify-deconfliction down-deconfliction \
+        test-duranta-outdoor e2e-ue-outdoor-mobility verify-ue-outdoor-mobility \
         verify-phase3 verify-phase4 verify-phase5 phase6-2hop verify-phase6 phase7-tdd phase7-miab verify-phase7 phase8-nrdc verify-phase8 verify-ota-hil phase9-ota-sec verify-phase9 status-all commit-phase push-all \
         ntpf-image ntpf-up ntpf-down ntpf-logs ntpf-test ntpf-local \
         takx-plugin-test takx-plugin-build tak-server-up tak-server-down tak-server-test ue-tak-route takx-bridge-up takx-bridge-down takx-bridge-test \
@@ -454,3 +455,14 @@ verify-deconfliction: verify-deconfliction-fast e2e-deconfliction
 
 down-deconfliction:
 	$(COMPOSE) -f docker-compose.deconfliction.yml down
+
+# =============================================================================
+# Duranta UE Outdoor Mobility & Frequency/Timing Drift Resilience Targets
+# =============================================================================
+test-duranta-outdoor:
+	$(MAKE) test-duranta DURANTA_TEST_TARGETS="test_nr_outdoor_mobility test_nr_fo_compensation test_nr_est_delay test_nr_ue_ra_procedures nr_rrc_iab_test" DURANTA_TEST_REGEX="test_nr_outdoor_mobility|test_nr_fo_compensation|test_nr_est_delay|test_nr_ue_ra_procedures|nr_rrc_iab_test"
+
+e2e-ue-outdoor-mobility:
+	python3 scripts/run_e2e_ue_outdoor_mobility.py
+
+verify-ue-outdoor-mobility: test-broker test-duranta-outdoor e2e-ue-outdoor-mobility

@@ -1033,3 +1033,451 @@ TEST(ChannelMatrixTest, SetFreqSetNoiseJsonValidationAndStatusSerialization)
             std::string::npos)
       << st_updated;
 }
+
+TEST(ChannelMatrixTest, ContinuousPhaseCfoAndDopplerAcrossBlocks)
+{
+  constexpr double kFs          = 23.04e6;
+  constexpr size_t kBlock       = 2880; // 0.125 ms @ 23.04 Msps
+  constexpr size_t kNumBlocks   = 16;
+  constexpr double kCfoHz       = 1234.5;
+  constexpr double kDopplerHz   = 258.0;
+  constexpr double kTotalFreqHz = kCfoHz + kDopplerHz;
+  constexpr double kPi          = 3.14159265358979323846;
+
+  channel_matrix mat({"donor_du", "duranta_ue"}, 16384, kFs);
+  ASSERT_TRUE(mat.set_link("donor_du", "duranta_ue", link_params{0.0, 0, false}));
+
+  std::string resp = mat.handle_json_command(
+      R"({"cmd":"set_impairment","tx":"donor_du","rx":"duranta_ue","cfo_hz":1234.5,"doppler_hz":258.0,"sample_rate_hz":23040000})");
+  ASSERT_NE(resp.find(R"("ok":true)"), std::string::npos) << resp;
+
+  std::vector<cf_t>        tx(kBlock, cf_t{1.0f, 0.0f});
+  std::vector<cf_t>        rx(kBlock);
+  std::vector<const cf_t*> tx_in  = {tx.data(), nullptr};
+  std::vector<cf_t*>       rx_out = {nullptr, rx.data()};
+
+  const double expected_dphi = 2.0 * kPi * kTotalFreqHz / kFs;
+  cf_t         prev_sample{0.0f, 0.0f};
+  bool         have_prev         = false;
+  double       unwrapped_phase   = 0.0;
+  double       max_boundary_err  = 0.0;
+  double       max_mag_err       = 0.0;
+
+  for (size_t b = 0; b < kNumBlocks; ++b) {
+    mat.mix_block(tx_in, rx_out, kBlock);
+    for (size_t i = 0; i < kBlock; ++i) {
+      max_mag_err = std::max(max_mag_err, std::abs(static_cast<double>(std::abs(rx[i])) - 1.0));
+      if (have_prev) {
+        const cf_t   prod  = rx[i] * std::conj(prev_sample);
+        const double dphi  = std::atan2(static_cast<double>(prod.imag()), static_cast<double>(prod.real()));
+        unwrapped_phase += dphi;
+        if (i == 0) {
+          max_boundary_err = std::max(max_boundary_err, std::abs(dphi - expected_dphi));
+        }
+      }
+      prev_sample = rx[i];
+      have_prev   = true;
+    }
+  }
+
+  const size_t total_steps   = kNumBlocks * kBlock - 1;
+  const double measured_freq = (unwrapped_phase / static_cast<double>(total_steps)) * (kFs / (2.0 * kPi));
+
+  EXPECT_LT(std::abs(measured_freq - kTotalFreqHz), 0.5)
+      << "measured_freq=" << measured_freq << " expected=" << kTotalFreqHz;
+  EXPECT_LT(max_boundary_err, 1e-4) << "block-boundary phase jump detected";
+  EXPECT_LT(max_mag_err, 1e-5);
+}
+
+TEST(ChannelMatrixTest, DopplerAccelerationChirpAndClamp)
+{
+  constexpr double kFs    = 23.04e6;
+  constexpr size_t kBlock = 2880; // 0.125 ms
+  constexpr double kPi    = 3.14159265358979323846;
+
+  channel_matrix mat({"donor_du", "duranta_ue"}, 16384, kFs);
+  ASSERT_TRUE(mat.set_link("donor_du", "duranta_ue", link_params{0.0, 0, false}));
+
+  std::string resp = mat.handle_json_command(
+      R"({"cmd":"set_impairment","tx":"donor_du","rx":"duranta_ue","doppler_hz":100.0,"doppler_accel_hz_s":2000.0,"doppler_min_hz":-400.0,"doppler_max_hz":350.0})");
+  ASSERT_NE(resp.find(R"("ok":true)"), std::string::npos) << resp;
+
+  std::vector<cf_t>        tx(kBlock, cf_t{1.0f, 0.0f});
+  std::vector<cf_t>        rx(kBlock);
+  std::vector<const cf_t*> tx_in  = {tx.data(), nullptr};
+  std::vector<cf_t*>       rx_out = {nullptr, rx.data()};
+
+  auto measure_block_freq = [&](const std::vector<cf_t>& buf) -> double {
+    double sum_dphi = 0.0;
+    for (size_t i = 1; i < buf.size(); ++i) {
+      const cf_t prod = buf[i] * std::conj(buf[i - 1]);
+      sum_dphi += std::atan2(static_cast<double>(prod.imag()), static_cast<double>(prod.real()));
+    }
+    return (sum_dphi / static_cast<double>(buf.size() - 1)) * (kFs / (2.0 * kPi));
+  };
+
+  // Run 800 blocks = 0.10 s: doppler should evolve linearly from 100 Hz -> 300 Hz.
+  for (int b = 0; b < 800; ++b) {
+    mat.mix_block(tx_in, rx_out, kBlock);
+  }
+  EXPECT_NEAR(mat.get_link_impairment(0, 1).doppler_hz, 300.0, 1e-3);
+  EXPECT_NEAR(measure_block_freq(rx), 300.0, 1.0);
+
+  // Run 800 more blocks = 0.10 s (unclamped would be 500 Hz): must clamp cleanly at 350 Hz.
+  cf_t   prev_last        = rx.back();
+  double max_boundary_err = 0.0;
+  for (int b = 0; b < 800; ++b) {
+    mat.mix_block(tx_in, rx_out, kBlock);
+    const cf_t   prod = rx[0] * std::conj(prev_last);
+    const double dphi = std::atan2(static_cast<double>(prod.imag()), static_cast<double>(prod.real()));
+    // Frequency is always within [300, 350] Hz during this window.
+    const double f_inst = dphi * (kFs / (2.0 * kPi));
+    max_boundary_err    = std::max(max_boundary_err, std::max(0.0, std::abs(f_inst - 325.0) - 26.0));
+    prev_last           = rx.back();
+  }
+  EXPECT_NEAR(mat.get_link_impairment(0, 1).doppler_hz, 350.0, 1e-6);
+  EXPECT_NEAR(measure_block_freq(rx), 350.0, 0.5);
+  EXPECT_LT(max_boundary_err, 1.0);
+}
+
+TEST(ChannelMatrixTest, SetNodeClockPhysicalReciprocityDlVsUl)
+{
+  constexpr double kFs        = 23.04e6;
+  constexpr double kCarrierHz = 3489420000.0;
+  constexpr double kPpm       = 2.5;
+  constexpr double kLoCfoHz   = kPpm * 1e-6 * kCarrierHz; // 8723.55 Hz
+  constexpr size_t kBlock     = 2880;
+  constexpr size_t kBlocks    = 20;
+  constexpr double kPi        = 3.14159265358979323846;
+
+  channel_matrix mat({"donor_du", "duranta_ue"}, 16384, kFs);
+  ASSERT_TRUE(mat.set_bidir("donor_du", "duranta_ue", link_params{0.0, 4000, false}));
+
+  std::string clk_resp = mat.handle_json_command(
+      R"({"cmd":"set_node_clock","node":"duranta_ue","cfo_ppm":2.5,"carrier_freq_hz":3489420000,"sample_clock_ppm":2.5})");
+  ASSERT_NE(clk_resp.find(R"("ok":true)"), std::string::npos) << clk_resp;
+  ASSERT_NE(clk_resp.find(R"("lo_sign_convention":"tx_plus_rx_minus")"), std::string::npos) << clk_resp;
+
+  EXPECT_NEAR(mat.get_node_clock(1).lo_cfo_hz, kLoCfoHz, 1e-6);
+  EXPECT_NEAR(mat.get_node_clock(1).sample_clock_ppm, kPpm, 1e-9);
+
+  // Verify status JSON exposes node clock fields and reciprocal link effective offsets.
+  std::string st = mat.handle_json_command(R"({"cmd":"status"})");
+  EXPECT_NE(st.find(R"("lo_sign_convention":"tx_plus_rx_minus")"), std::string::npos) << st;
+  EXPECT_NE(st.find(R"("sample_clock_ppm":2.5)"), std::string::npos) << st;
+
+  // Prime delay line (> 4000 samples) with constant 1 + 0j on both TX nodes.
+  std::vector<cf_t>        tx_one(kBlock, cf_t{1.0f, 0.0f});
+  std::vector<cf_t>        rx_du(kBlock), rx_ue(kBlock);
+  std::vector<const cf_t*> tx_in  = {tx_one.data(), tx_one.data()};
+  std::vector<cf_t*>       rx_out = {rx_du.data(), rx_ue.data()};
+  for (int warm = 0; warm < 4; ++warm) {
+    mat.mix_block(tx_in, rx_out, kBlock);
+  }
+
+  const double dl_delay_before = mat.get_link_impairment(0, 1).frac_delay_samples;
+  const double ul_delay_before = mat.get_link_impairment(1, 0).frac_delay_samples;
+
+  double dl_phase = 0.0;
+  double ul_phase = 0.0;
+  cf_t   prev_dl{0.0f, 0.0f}, prev_ul{0.0f, 0.0f};
+  bool   have_prev = false;
+
+  for (size_t b = 0; b < kBlocks; ++b) {
+    mat.mix_block(tx_in, rx_out, kBlock);
+    for (size_t i = 0; i < kBlock; ++i) {
+      if (have_prev) {
+        const cf_t pd = rx_ue[i] * std::conj(prev_dl);
+        const cf_t pu = rx_du[i] * std::conj(prev_ul);
+        dl_phase += std::atan2(static_cast<double>(pd.imag()), static_cast<double>(pd.real()));
+        ul_phase += std::atan2(static_cast<double>(pu.imag()), static_cast<double>(pu.real()));
+      }
+      prev_dl   = rx_ue[i];
+      prev_ul   = rx_du[i];
+      have_prev = true;
+    }
+  }
+
+  const double steps        = static_cast<double>(kBlocks * kBlock - 1);
+  const double dl_freq_meas = (dl_phase / steps) * (kFs / (2.0 * kPi));
+  const double ul_freq_meas = (ul_phase / steps) * (kFs / (2.0 * kPi));
+
+  // UE TCXO fast (+2.5 ppm): DL shifts by -lo_cfo_hz, UL shifts by +lo_cfo_hz.
+  EXPECT_NEAR(dl_freq_meas, -kLoCfoHz, 0.5);
+  EXPECT_NEAR(ul_freq_meas, +kLoCfoHz, 0.5);
+
+  // Sample clock drift is also reciprocal: DL advances (+2.5 ppm), UL retreats (-2.5 ppm).
+  const double expected_drift = kPpm * 1e-6 * static_cast<double>(kBlocks * kBlock);
+  const double dl_delay_after = mat.get_link_impairment(0, 1).frac_delay_samples;
+  const double ul_delay_after = mat.get_link_impairment(1, 0).frac_delay_samples;
+  EXPECT_NEAR(dl_delay_after - dl_delay_before, +expected_drift, 1e-6);
+  EXPECT_NEAR(ul_delay_after - ul_delay_before, -expected_drift, 1e-6);
+}
+
+TEST(ChannelMatrixTest, CubicHermiteFractionalDelayAndContinuousClockDrift)
+{
+  constexpr double kFs    = 23.04e6;
+  constexpr double kTone  = 1.0e6; // 1 MHz complex tone (~23.04 samples/cycle)
+  constexpr double kDelay = 10.5;
+  constexpr double kPi    = 3.14159265358979323846;
+  constexpr size_t kN     = 512;
+
+  // 1. Direct delay_line::accumulate_delayed_frac accuracy on 10.5-sample delayed sinusoid.
+  delay_line        dl(16384);
+  std::vector<cf_t> tone(kN);
+  const double      w = 2.0 * kPi * kTone / kFs;
+  for (size_t n = 0; n < kN; ++n) {
+    tone[n] = cf_t{static_cast<float>(std::cos(w * static_cast<double>(n))),
+                   static_cast<float>(std::sin(w * static_cast<double>(n)))};
+  }
+  dl.push(tone.data(), kN);
+  std::vector<cf_t> out(kN, cf_t{0.0f, 0.0f});
+  dl.accumulate_delayed_frac(out.data(), kN, kDelay, 0.0, 1.0f);
+
+  double max_phase_err = 0.0;
+  double max_amp_err   = 0.0;
+  for (size_t n = 20; n < kN; ++n) {
+    const double target_ang = w * (static_cast<double>(n) - kDelay);
+    const cf_t   expected{static_cast<float>(std::cos(target_ang)), static_cast<float>(std::sin(target_ang))};
+    const cf_t   prod = out[n] * std::conj(expected);
+    const double perr = std::abs(std::atan2(static_cast<double>(prod.imag()), static_cast<double>(prod.real())));
+    max_phase_err     = std::max(max_phase_err, perr);
+    max_amp_err       = std::max(max_amp_err, std::abs(static_cast<double>(std::abs(out[n])) - 1.0));
+  }
+  EXPECT_LT(max_phase_err, 1e-4);
+  EXPECT_LT(max_amp_err, 1e-3);
+
+  // 2. Continuous clock_ppm drift across multiple blocks inside channel_matrix.
+  channel_matrix mat({"donor_du", "duranta_ue"}, 16384, kFs);
+  ASSERT_TRUE(mat.set_link("donor_du", "duranta_ue", link_params{0.0, 4000, false}));
+  std::string imp_resp = mat.handle_json_command(
+      R"({"cmd":"set_impairment","tx":"donor_du","rx":"duranta_ue","clock_ppm":2.5,"delay_samples":4000.0})");
+  ASSERT_NE(imp_resp.find(R"("ok":true)"), std::string::npos) << imp_resp;
+
+  constexpr size_t kBlock  = 2880;
+  constexpr size_t kBlocks = 200; // 576,000 samples => +1.44 samples drift at +2.5 ppm
+  std::vector<cf_t>        tx(kBlock), rx(kBlock);
+  std::vector<const cf_t*> tx_in  = {tx.data(), nullptr};
+  std::vector<cf_t*>       rx_out = {nullptr, rx.data()};
+
+  uint64_t sample_idx = 0;
+  for (size_t b = 0; b < kBlocks; ++b) {
+    for (size_t i = 0; i < kBlock; ++i) {
+      const double ang = w * static_cast<double>(sample_idx++);
+      tx[i]            = cf_t{static_cast<float>(std::cos(ang)), static_cast<float>(std::sin(ang))};
+    }
+    mat.mix_block(tx_in, rx_out, kBlock);
+  }
+
+  const double expected_end_delay = 4000.0 + static_cast<double>(kBlocks * kBlock) * 2.5e-6;
+  EXPECT_NEAR(mat.get_link_impairment(0, 1).frac_delay_samples, expected_end_delay, 1e-6);
+
+  // Verify the final sample phase matches the exact drifted fractional delay.
+  const double last_n         = static_cast<double>(sample_idx - 1);
+  const double last_delay     = expected_end_delay - 2.5e-6;
+  const double expected_phase = std::remainder(w * (last_n - last_delay), 2.0 * kPi);
+  const cf_t   ref_last{static_cast<float>(std::cos(expected_phase)), static_cast<float>(std::sin(expected_phase))};
+  const cf_t   prod_last = rx.back() * std::conj(ref_last);
+  const double err_rad   = std::abs(std::atan2(static_cast<double>(prod_last.imag()), static_cast<double>(prod_last.real())));
+  EXPECT_LT(err_rad, 5e-3);
+}
+
+TEST(ChannelMatrixTest, TdlFadingPowerPreservationDeterminismAndTimeVariation)
+{
+  constexpr double kFs    = 23.04e6;
+  constexpr size_t kBlock = 2880; // 0.125 ms
+
+  // 1. Determinism with identical seed & difference with distinct seed.
+  channel_matrix mat1({"du", "ue"}, 16384, kFs);
+  channel_matrix mat2({"du", "ue"}, 16384, kFs);
+  channel_matrix mat3({"du", "ue"}, 16384, kFs);
+  for (channel_matrix* m : {&mat1, &mat2, &mat3}) {
+    ASSERT_TRUE(m->set_link("du", "ue", link_params{0.0, 10, false}));
+  }
+  ASSERT_NE(mat1.handle_json_command(
+                    R"({"cmd":"set_impairment","tx":"du","rx":"ue","fading":"TDL_B","ds_ns":100.0,"max_doppler_hz":70.0,"seed":42})")
+                .find(R"("ok":true)"),
+            std::string::npos);
+  ASSERT_NE(mat2.handle_json_command(
+                    R"({"cmd":"set_impairment","tx":"du","rx":"ue","fading":"TDL_B","ds_ns":100.0,"max_doppler_hz":70.0,"seed":42})")
+                .find(R"("ok":true)"),
+            std::string::npos);
+  ASSERT_NE(mat3.handle_json_command(
+                    R"({"cmd":"set_impairment","tx":"du","rx":"ue","fading":"TDL_B","ds_ns":100.0,"max_doppler_hz":70.0,"seed":99})")
+                .find(R"("ok":true)"),
+            std::string::npos);
+
+  std::vector<cf_t>        tx(kBlock, cf_t{1.0f, 0.0f});
+  std::vector<cf_t>        rx1(kBlock), rx2(kBlock), rx3(kBlock);
+  std::vector<const cf_t*> tx_in = {tx.data(), nullptr};
+  std::vector<cf_t*>       o1 = {nullptr, rx1.data()}, o2 = {nullptr, rx2.data()}, o3 = {nullptr, rx3.data()};
+
+  for (int b = 0; b < 4; ++b) {
+    mat1.mix_block(tx_in, o1, kBlock);
+    mat2.mix_block(tx_in, o2, kBlock);
+    mat3.mix_block(tx_in, o3, kBlock);
+  }
+  double diff_13 = 0.0;
+  for (size_t i = 64; i < kBlock; ++i) {
+    EXPECT_FLOAT_EQ(rx1[i].real(), rx2[i].real());
+    EXPECT_FLOAT_EQ(rx1[i].imag(), rx2[i].imag());
+    diff_13 += std::norm(rx1[i] - rx3[i]);
+  }
+  EXPECT_GT(diff_13, 1.0);
+
+  // 2. Time variation when max_doppler_hz > 0 vs static when max_doppler_hz == 0.
+  channel_matrix mat_static({"du", "ue"}, 16384, kFs);
+  ASSERT_TRUE(mat_static.set_link("du", "ue", link_params{0.0, 10, false}));
+  ASSERT_NE(mat_static
+                .handle_json_command(
+                    R"({"cmd":"set_impairment","tx":"du","rx":"ue","fading":"TDL_B","ds_ns":100.0,"max_doppler_hz":0.0,"seed":42})")
+                .find(R"("ok":true)"),
+            std::string::npos);
+
+  std::vector<cf_t>  rxs(kBlock);
+  std::vector<cf_t*> os = {nullptr, rxs.data()};
+  mat_static.mix_block(tx_in, os, kBlock);
+  mat_static.mix_block(tx_in, os, kBlock);
+  const cf_t static_ref = rxs.back();
+  for (int b = 0; b < 20; ++b) {
+    mat_static.mix_block(tx_in, os, kBlock);
+  }
+  EXPECT_NEAR(rxs.back().real(), static_ref.real(), 1e-6f);
+  EXPECT_NEAR(rxs.back().imag(), static_ref.imag(), 1e-6f);
+
+  const cf_t dyn_before = rx1.back();
+  for (int b = 0; b < 40; ++b) { // +5 ms at 70 Hz Doppler => ~2.2 rad change
+    mat1.mix_block(tx_in, o1, kBlock);
+  }
+  EXPECT_GT(std::abs(rx1.back() - dyn_before), 0.05f);
+
+  // 3. Unit-average power preservation for TDL_B and TDL_D (and verify TDL_D Rician LOS stability).
+  auto measure_profile_power_stats = [&](const std::string& profile) -> std::pair<double, double> {
+    // Use wideband unit-power QPSK-like pseudo-random sequence so multipath taps add incoherently in power!
+    std::mt19937                  rng(777);
+    std::uniform_int_distribution<int> bit(0, 1);
+    const float                   inv_sqrt2 = 1.0f / std::sqrt(2.0f);
+
+    double total_power    = 0.0;
+    double sum_block_p    = 0.0;
+    double sum_block_p2   = 0.0;
+    size_t measured_blks  = 0;
+
+    // Average across 4 independent seeds x 120 blocks at 200 Hz Doppler (~15 ms each, wideband excitation).
+    for (uint32_t seed = 100; seed < 104; ++seed) {
+      channel_matrix m({"du", "ue"}, 16384, kFs);
+      EXPECT_TRUE(m.set_link("du", "ue", link_params{0.0, 16, false}));
+      std::string cmd = R"({"cmd":"set_impairment","tx":"du","rx":"ue","fading":")" + profile +
+                        R"(","ds_ns":100.0,"max_doppler_hz":200.0,"seed":)" + std::to_string(seed) + "}";
+      EXPECT_NE(m.handle_json_command(cmd).find(R"("ok":true)"), std::string::npos);
+
+      std::vector<cf_t>        wide_tx(kBlock), wide_rx(kBlock);
+      std::vector<const cf_t*> w_in  = {wide_tx.data(), nullptr};
+      std::vector<cf_t*>       w_out = {nullptr, wide_rx.data()};
+      for (size_t b = 0; b < 120; ++b) {
+        for (size_t i = 0; i < kBlock; ++i) {
+          wide_tx[i] = cf_t{bit(rng) ? inv_sqrt2 : -inv_sqrt2, bit(rng) ? inv_sqrt2 : -inv_sqrt2};
+        }
+        m.mix_block(w_in, w_out, kBlock);
+        if (b >= 2) { // skip initial delay-line fill
+          double bp = 0.0;
+          for (size_t i = 0; i < kBlock; ++i) {
+            bp += std::norm(wide_rx[i]);
+          }
+          bp /= static_cast<double>(kBlock);
+          total_power += bp;
+          sum_block_p += bp;
+          sum_block_p2 += bp * bp;
+          ++measured_blks;
+        }
+      }
+    }
+    const double mean_p = total_power / static_cast<double>(measured_blks);
+    const double var_p  = (sum_block_p2 / static_cast<double>(measured_blks)) - mean_p * mean_p;
+    return {mean_p, std::sqrt(std::max(0.0, var_p))};
+  };
+
+  const auto [tdlb_mean, tdlb_std] = measure_profile_power_stats("TDL_B");
+  const auto [tdld_mean, tdld_std] = measure_profile_power_stats("TDL_D");
+
+  EXPECT_NEAR(tdlb_mean, 1.0, 0.15) << "TDL_B mean power=" << tdlb_mean;
+  EXPECT_NEAR(tdld_mean, 1.0, 0.08) << "TDL_D mean power=" << tdld_mean;
+  // TDL_D has strong K=13.3 dB Rician LOS component -> substantially lower block-power std dev than Rayleigh TDL_B.
+  EXPECT_LT(tdld_std, tdlb_std);
+
+  // Verify TDL_A and TDL_C also validate and run cleanly.
+  const auto [tdla_mean, tdla_std] = measure_profile_power_stats("TDL_A");
+  const auto [tdlc_mean, tdlc_std] = measure_profile_power_stats("TDL_C");
+  (void)tdla_std;
+  (void)tdlc_std;
+  EXPECT_NEAR(tdla_mean, 1.0, 0.18);
+  EXPECT_NEAR(tdlc_mean, 1.0, 0.18);
+}
+
+TEST(ChannelMatrixTest, SetImpairmentJsonPartialUpdateValidationAndReset)
+{
+  channel_matrix mat({"donor_du", "duranta_ue"});
+  ASSERT_TRUE(mat.set_link("donor_du", "duranta_ue", link_params{0.0, 5, false}));
+
+  // Initial frac_delay_samples inherits link_params::delay_samples.
+  EXPECT_DOUBLE_EQ(mat.get_link_impairment(0, 1).frac_delay_samples, 5.0);
+
+  // Full set_impairment command.
+  std::string ok1 = mat.handle_json_command(
+      R"({"cmd":"set_impairment","tx":"donor_du","rx":"duranta_ue","cfo_hz":100.0,"doppler_hz":258.0,"doppler_accel_hz_s":50.0,"doppler_min_hz":-400.0,"doppler_max_hz":400.0,"clock_ppm":2.5,"delay_samples":4000.0,"fading":"TDL_B","ds_ns":100.0,"max_doppler_hz":70.0,"seed":42,"sample_rate_hz":23040000})");
+  ASSERT_NE(ok1.find(R"("ok":true)"), std::string::npos) << ok1;
+
+  // Partial update only modifies cfo_hz, preserving all other fields.
+  std::string ok2 = mat.handle_json_command(
+      R"({"cmd":"set_impairment","tx":"donor_du","rx":"duranta_ue","cfo_hz":-250.0})");
+  ASSERT_NE(ok2.find(R"("ok":true)"), std::string::npos) << ok2;
+  const link_impairment imp = mat.get_link_impairment(0, 1);
+  EXPECT_DOUBLE_EQ(imp.cfo_hz, -250.0);
+  EXPECT_DOUBLE_EQ(imp.doppler_hz, 258.0);
+  EXPECT_DOUBLE_EQ(imp.doppler_accel_hz_s, 50.0);
+  EXPECT_DOUBLE_EQ(imp.clock_ppm, 2.5);
+  EXPECT_DOUBLE_EQ(imp.frac_delay_samples, 4000.0);
+  EXPECT_EQ(imp.fading_profile, "TDL_B");
+  EXPECT_DOUBLE_EQ(imp.fading_ds_ns, 100.0);
+  EXPECT_DOUBLE_EQ(imp.fading_max_doppler_hz, 70.0);
+  EXPECT_EQ(imp.fading_seed, 42U);
+
+  // Invalid requests rejected cleanly.
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"set_impairment","tx":"donor_du","rx":"unknown","cfo_hz":10})")
+                .find(R"("ok":false)"),
+            std::string::npos);
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"set_impairment","tx":"donor_du","rx":"duranta_ue","fading":"TDL_Z"})")
+                .find(R"("ok":false)"),
+            std::string::npos);
+  EXPECT_NE(mat.handle_json_command(
+                   R"({"cmd":"set_impairment","tx":"donor_du","rx":"duranta_ue","doppler_min_hz":500,"doppler_max_hz":-500})")
+                .find(R"("ok":false)"),
+            std::string::npos);
+  EXPECT_NE(mat.handle_json_command(
+                   R"({"cmd":"set_impairment","tx":"donor_du","rx":"duranta_ue","sample_rate_hz":0})")
+                .find(R"("ok":false)"),
+            std::string::npos);
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"set_node_clock","node":"unknown","cfo_ppm":1.0})")
+                .find(R"("ok":false)"),
+            std::string::npos);
+  EXPECT_NE(mat.handle_json_command(R"({"cmd":"set_node_clock","node":"duranta_ue","carrier_freq_hz":-10})")
+                .find(R"("ok":false)"),
+            std::string::npos);
+
+  // Status reflects active impairments.
+  std::string st = mat.handle_json_command(R"({"cmd":"status"})");
+  EXPECT_NE(st.find(R"("fading":"TDL_B")"), std::string::npos) << st;
+  EXPECT_NE(st.find(R"("cfo_hz":-250)"), std::string::npos) << st;
+  EXPECT_NE(st.find(R"("sample_rate_hz":23040000)"), std::string::npos) << st;
+
+  // Reset clears impairments on the link back to defaults.
+  std::string rst = mat.handle_json_command(
+      R"({"cmd":"set_impairment","tx":"donor_du","rx":"duranta_ue","reset":true})");
+  ASSERT_NE(rst.find(R"("ok":true)"), std::string::npos) << rst;
+  const link_impairment cleared = mat.get_link_impairment(0, 1);
+  EXPECT_DOUBLE_EQ(cleared.cfo_hz, 0.0);
+  EXPECT_DOUBLE_EQ(cleared.doppler_hz, 0.0);
+  EXPECT_DOUBLE_EQ(cleared.doppler_accel_hz_s, 0.0);
+  EXPECT_DOUBLE_EQ(cleared.clock_ppm, 0.0);
+  EXPECT_EQ(cleared.fading_profile, "none");
+}
